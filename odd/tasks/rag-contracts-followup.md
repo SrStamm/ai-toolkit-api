@@ -10,8 +10,8 @@ documentation commit); B4 pending. Written 2026-11-28 from a read-only audit of
 `0117cb5`. The user explicitly authorized B1 implementation, push and PR, the
 CI fixes, the ruleset update, both merges, B2 implementation, its final
 documentation commit, push/PR and the B2 merge, and B3 implementation, its
-work-unit commits and this documentation commit. B3 has not been pushed or
-proposed as a PR.
+work-unit commits, this documentation commit, push and PR #138. B3 has not been
+merged.
 
 ## Objective
 
@@ -189,7 +189,8 @@ Vitest 14 + 24 + 59 tests passed per unit, `tsc --noEmit` exit 0 after each
 unit, full `pnpm test` 137 passed in 13 files (parent spot-check reproduced),
 `node scripts/check-contract-boundary.mjs` clean and `pnpm check:contracts`
 exit 0 with both generated artifacts unchanged. `git diff --check` clean.
-No push or PR was made.
+Pushed as `fix/agent-adapter-and-tool-errors` and proposed as PR #138 with the
+`type:bug` label; merge was not performed.
 
 ## B4 — `test/frontend-vitest-harness`
 
@@ -252,13 +253,15 @@ endpoint becomes part of the public contract.
 | 2026-11-28 | Add optional `code` to the `ok:false` variant of `ToolResult` | Preserves the origin code without breaking existing tool producers |
 | 2026-11-28 | Reject tool results resolved after the deadline through the timeout path | A tool ignoring `AbortSignal` must never be reported as success |
 | 2026-11-28 | Commit this ODD document last for B3 | Explicitly authorized with the B3 plan |
+| 2026-11-28 | Push B3 and open PR #138 with `type:bug` | User explicitly authorized push and PR; merge and B4 start wait for the merge |
 
 ## Next step
 
 B1 is complete: PR #136 was merged and `main` advanced to `048f152`. B2 is
 complete and MERGED via PR #137 as `3bca925` (`a0ddda2`, `7298f8c`, `fbe84d0`
 and the documentation commit). B3 is complete on
-`fix/agent-adapter-and-tool-errors` (`7b4364a`, `5d20cec`, `aee1fc3` and this
-documentation commit), with green focused and full checks. Push, PR and merge
-remain user decisions. B4 (`test/frontend-vitest-harness`) is next; start it
-from the B3 boundary after B3 is delivered.
+`fix/agent-adapter-and-tool-errors` (`7b4364a`, `5d20cec`, `aee1fc3`, `98cd521`
+and this documentation commit), with green focused and full checks. It was
+pushed and proposed as PR #138 with the `type:bug` label; merge remains a user
+decision. B4 (`test/frontend-vitest-harness`) is next; start it from the B3
+boundary after B3 is merged.
