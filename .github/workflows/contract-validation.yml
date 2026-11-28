@@ -44,6 +44,9 @@ jobs:
       - name: Check generated contracts are in sync
         run: pnpm check:contracts
 
+      - name: Build rag-contracts
+        run: pnpm --filter @ai-toolkit/rag-contracts build
+
       - name: Check contract import boundary
         run: pnpm check:contract-boundary
 
