@@ -6,6 +6,7 @@ import asyncio
 import json
 import time
 from collections.abc import AsyncIterator
+from typing import TypedDict
 from uuid import UUID
 
 import structlog
@@ -28,6 +29,17 @@ from app.application.llm.client import LLMClient
 CANDIDATE_LIMIT = 20
 # ask() and chat_stream() keep their own prompt budget, regardless of public top_k.
 ASK_CONTEXT_LIMIT = 5
+
+
+class _TraceableChunk(TypedDict):
+    """One reranked hit serialized for both the prompt and internal citations."""
+
+    marker: str
+    source: str
+    section: str | None
+    text: str
+    chunk_index: int
+    chunk_id: str
 
 
 class QueryService:
@@ -80,36 +92,60 @@ class QueryService:
 
         return result
 
-    def _build_source_names(self, query_result: list) -> list[str]:
+    def _build_traceable_chunks(self, hits: list) -> list[_TraceableChunk]:
+        """Number reranked hits once for context blocks and citation objects."""
+        return [
+            _TraceableChunk(
+                marker=f"[{index}]",
+                source=hit.payload["source"],
+                section=hit.payload.get("section"),
+                text=hit.payload["text"],
+                chunk_index=hit.payload.get("chunk_index", 0),
+                chunk_id=str(hit.id),
+            )
+            for index, hit in enumerate(hits, start=1)
+        ]
+
+    def _build_context(self, chunks: list[_TraceableChunk]) -> str:
+        """Format traceable chunks into numbered context blocks."""
+        return "\n\n".join(
+            f"{chunk['marker']}\n"
+            + json.dumps(
+                {
+                    key: value
+                    for key, value in chunk.items()
+                    if key != "marker" and value is not None
+                },
+                ensure_ascii=False,
+            )
+            for chunk in chunks
+        )
+
+    def _build_source_names(self, chunks: list[_TraceableChunk]) -> list[str]:
         """Build deduplicated source names in first-seen order."""
         seen: set[str] = set()
         source_names: list[str] = []
 
-        for hit in query_result:
-            source = hit.payload["source"]
+        for chunk in chunks:
+            source = chunk["source"]
             if source not in seen:
                 seen.add(source)
                 source_names.append(source)
 
         return source_names
 
-    def _build_citation_objects(self, query_result: list) -> list[Citation]:
-        """Build one citation object per reranked chunk."""
+    def _build_citation_objects(
+        self, chunks: list[_TraceableChunk]
+    ) -> list[Citation]:
+        """Build one citation object per traceable chunk."""
         return [
             Citation(
-                source=hit.payload["source"],
-                chunk_index=hit.payload.get("chunk_index", 0),
-                text=hit.payload["text"],
+                source=chunk["source"],
+                chunk_index=chunk["chunk_index"],
+                text=chunk["text"],
             )
-            for hit in query_result
+            for chunk in chunks
         ]
-
-    def _build_context(self, chunks: list) -> str:
-        """Format chunks into numbered context blocks."""
-        return "\n\n".join(
-            f"[{i + 1}]\n{chunk.payload['text']}"
-            for i, chunk in enumerate(chunks)
-        )
 
     def get_context(
         self,
@@ -141,8 +177,9 @@ class QueryService:
         rerank_result = self.reranker.rerank(
             query, query_result, limit=CANDIDATE_LIMIT
         )[:top_k]
-        return self._build_context(rerank_result), self._build_source_names(
-            rerank_result
+        traceable_chunks = self._build_traceable_chunks(rerank_result)
+        return self._build_context(traceable_chunks), self._build_source_names(
+            traceable_chunks
         )
 
     def _parse_answer(self, content: str) -> str:
@@ -187,7 +224,8 @@ class QueryService:
         self.logger.info("chunks_reranked", quantity=len(rerank_result))
 
         # Build context
-        context = self._build_context(rerank_result)
+        traceable_chunks = self._build_traceable_chunks(rerank_result)
+        context = self._build_context(traceable_chunks)
 
         # Generate answer
         prompt = PROMPT_TEMPLATE_CHAT.format(context=context, question=user_question)
@@ -206,7 +244,7 @@ class QueryService:
         answer = self._parse_answer(response.content)
 
         # Build citations
-        citations = self._build_citation_objects(rerank_result)
+        citations = self._build_citation_objects(traceable_chunks)
 
         # Track costs
         self.metrics.log_cost_tracking(
@@ -256,7 +294,8 @@ class QueryService:
         self.logger.info("chunks_reranked", quantity=len(rerank_result))
 
         # Build context
-        context = self._build_context(rerank_result)
+        traceable_chunks = self._build_traceable_chunks(rerank_result)
+        context = self._build_context(traceable_chunks)
 
         # Generate answer (streaming)
         prompt = PROMPT_TEMPLATE.format(context=context, question=user_question)
@@ -288,7 +327,7 @@ class QueryService:
         )
 
         # Send citations
-        citations = self._build_citation_objects(rerank_result)
+        citations = self._build_citation_objects(traceable_chunks)
         yield f"data: {json.dumps({'type': 'citations', 'citations': [c.model_dump() for c in citations]})}\n\n"
 
         # Send metadata

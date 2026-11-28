@@ -17,13 +17,33 @@ from app.infrastructure.storage.qdrant_client import QdrantStore
 
 
 def _chunk(
-    text: str, source: str, chunk_index: int | None = None
+    text: str,
+    source: str,
+    chunk_index: int | None = None,
+    section: str | None = None,
+    chunk_id: str | None = None,
 ) -> SimpleNamespace:
     """Build a scored-point double with the payload shape used by Qdrant."""
     payload = {"text": text, "source": source}
+    if section is not None:
+        payload["section"] = section
     if chunk_index is not None:
         payload["chunk_index"] = chunk_index
-    return SimpleNamespace(payload=payload)
+    return SimpleNamespace(id=chunk_id or f"id-{text}", payload=payload)
+
+
+def _context_blocks(context: str) -> list[tuple[str, dict[str, object]]]:
+    """Parse serialized context into marker and payload pairs."""
+    blocks: list[tuple[str, dict[str, object]]] = []
+    for block in context.split("\n\n"):
+        marker, serialized = block.split("\n", 1)
+        blocks.append((marker, json.loads(serialized)))
+    return blocks
+
+
+def _prompt_context(prompt: str) -> str:
+    """Extract the context section from a formatted RAG prompt."""
+    return prompt.split("Context:\n", 1)[1].split("\n\nQuestion:", 1)[0]
 
 
 def _llm_response() -> SimpleNamespace:
@@ -70,7 +90,26 @@ def test_get_context_builds_numbered_context() -> None:
 
     context, _ = service.get_context("question")
 
-    assert context == "[1]\nfirst\n\n[2]\nsecond"
+    assert _context_blocks(context) == [
+        (
+            "[1]",
+            {
+                "source": "a.pdf",
+                "text": "first",
+                "chunk_index": 0,
+                "chunk_id": "id-first",
+            },
+        ),
+        (
+            "[2]",
+            {
+                "source": "b.pdf",
+                "text": "second",
+                "chunk_index": 0,
+                "chunk_id": "id-second",
+            },
+        ),
+    ]
 
 
 def test_get_context_deduplicates_citations_in_first_seen_order() -> None:
@@ -141,10 +180,8 @@ def test_get_context_truncates_results_to_top_k() -> None:
 
     context, citations = service.get_context("question", top_k=2)
 
-    assert (context, citations) == (
-        "[1]\none\n\n[2]\ntwo",
-        ["a.pdf", "b.pdf"],
-    )
+    assert [marker for marker, _ in _context_blocks(context)] == ["[1]", "[2]"]
+    assert citations == ["a.pdf", "b.pdf"]
 
 
 def test_get_context_propagates_store_errors() -> None:
@@ -180,6 +217,42 @@ def test_ask_builds_citation_objects_from_chunk_payloads() -> None:
     ]
 
 
+def test_ask_prompt_serializes_traceable_context_fields() -> None:
+    chunks = [
+        _chunk(
+            "first", "a.pdf", chunk_index=2, section="Intro", chunk_id="id-1"
+        ),
+        _chunk("second", "b.pdf", chunk_id="id-2"),
+    ]
+    service, _, _, _, _ = _build_service(chunks)
+    service.llm_client.generate_content.return_value = _llm_response()
+
+    service.ask(uuid4(), "question")
+
+    prompt = service.llm_client.generate_content.call_args.args[0]
+    assert _context_blocks(_prompt_context(prompt)) == [
+        (
+            "[1]",
+            {
+                "source": "a.pdf",
+                "section": "Intro",
+                "text": "first",
+                "chunk_index": 2,
+                "chunk_id": "id-1",
+            },
+        ),
+        (
+            "[2]",
+            {
+                "source": "b.pdf",
+                "text": "second",
+                "chunk_index": 0,
+                "chunk_id": "id-2",
+            },
+        ),
+    ]
+
+
 @pytest.mark.asyncio
 async def test_chat_stream_emits_serialized_citation_objects() -> None:
     chunks = [
@@ -201,6 +274,48 @@ async def test_chat_stream_emits_serialized_citation_objects() -> None:
     ] == [
         {"source": "a.pdf", "chunk_index": 4, "text": "first"},
         {"source": "b.pdf", "chunk_index": 7, "text": "second"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_chat_stream_prompt_serializes_traceable_context_fields() -> None:
+    chunks = [
+        _chunk(
+            "first", "a.pdf", chunk_index=4, section="Details", chunk_id="id-1"
+        ),
+        _chunk("second", "b.pdf", chunk_id="id-2"),
+    ]
+    service, _, _, _, _ = _build_service(chunks)
+    service.llm_client.generate_content_stream.return_value = _stream_response(
+        _llm_response()
+    )
+
+    [
+        json.loads(line.removeprefix("data: "))
+        async for line in service.chat_stream(uuid4(), "question")
+    ]
+
+    prompt = service.llm_client.generate_content_stream.call_args.args[0]
+    assert _context_blocks(_prompt_context(prompt)) == [
+        (
+            "[1]",
+            {
+                "source": "a.pdf",
+                "section": "Details",
+                "text": "first",
+                "chunk_index": 4,
+                "chunk_id": "id-1",
+            },
+        ),
+        (
+            "[2]",
+            {
+                "source": "b.pdf",
+                "text": "second",
+                "chunk_index": 0,
+                "chunk_id": "id-2",
+            },
+        ),
     ]
 
 

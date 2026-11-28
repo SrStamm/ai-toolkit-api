@@ -9,6 +9,7 @@ Question: {question}
 Instructions:
 - Answer in the same language as the question
 - Be concise and direct
+- Cite the context blocks you use by including their [n] markers in the answer text (for example, "See [1].")
 - If the context doesn't contain enough information, say "I don't have enough information to answer that question."
 - DO NOT add information that is not in the context
 - Return ONLY valid JSON in this exact format:
@@ -29,6 +30,7 @@ Question: {question}
 Instructions:
 - Answer in the same language as the question
 - Be concise and direct
+- Cite the context blocks you use by including their [n] markers in the answer text (for example, "See [1].")
 - If the context doesn't contain enough information, say "I don't have enough information to answer that question."
 - DO NOT add information that is not in the context
 - Provide your answer as plain text, without any JSON formatting
