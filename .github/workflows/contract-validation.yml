@@ -73,5 +73,8 @@ jobs:
       - name: Test ts-agent
         run: pnpm --filter @ai-toolkit/ts-agent test
 
+      - name: Test front-ai-toolkit
+        run: pnpm --filter front-ai-toolkit test
+
       - name: Build front-ai-toolkit
         run: pnpm --filter front-ai-toolkit build

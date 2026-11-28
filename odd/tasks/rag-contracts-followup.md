@@ -4,14 +4,15 @@
 
 IN PROGRESS — B1 MERGED to `main` as `a4e7c15` via PR #135; its CI fix PR #136
 is also MERGED, advancing `main` to `048f152`. B2 is MERGED to `main` as
-`3bca925` via PR #137 after `validate-contracts` passed. B3 is implemented on
-`fix/agent-adapter-and-tool-errors` (`7b4364a`, `5d20cec`, `aee1fc3` plus this
-documentation commit); B4 pending. Written 2026-11-28 from a read-only audit of
-`0117cb5`. The user explicitly authorized B1 implementation, push and PR, the
-CI fixes, the ruleset update, both merges, B2 implementation, its final
-documentation commit, push/PR and the B2 merge, and B3 implementation, its
-work-unit commits, this documentation commit, push and PR #138. B3 has not been
-merged.
+`3bca925` via PR #137 after `validate-contracts` passed. B3 is MERGED to `main`
+as `a032f08` via PR #138. B4 is implemented on `test/frontend-vitest-harness`
+(`104e395`, `8c59639`, `1cf9233`, `71c744e` plus this documentation commit).
+Written 2026-11-28 from a read-only audit of `0117cb5`. The user explicitly
+authorized B1 implementation, push and PR, the CI fixes, the ruleset update,
+both merges, B2 implementation, its final documentation commit, push/PR and the
+B2 merge, B3 implementation, its work-unit commits, push and PR #138, and B4
+implementation, its work-unit commits, this documentation commit, push and PR
+#139. B4 has not been merged.
 
 ## Objective
 
@@ -196,14 +197,39 @@ Pushed as `fix/agent-adapter-and-tool-errors` and proposed as PR #138 with the
 
 **Goal.** Give `front-ai-toolkit` real test coverage for its contract adapter.
 
-- [ ] B4-1 Add a Vitest harness (`front-ai-toolkit/package.json:6-10` has only
-      dev/build/lint/preview) and a test script.
-- [ ] B4-2 Test `src/adapters/rag-contracts.ts` conversions: `queued` → `pending`,
-      `job_id`, delete and document responses.
-- [ ] B4-3 Test `src/services/ragServices.ts`, including the missing-`await`
-      failure mode already observed in `agentServices.ts`.
+- [x] B4-1 Add a Vitest harness (`front-ai-toolkit/package.json:6-10` has only
+      dev/build/lint/preview) and a test script. Done in `104e395`: `test` and
+      `test:watch` scripts, `vitest@^5.0.1`, a node-environment `vitest.config.ts`
+      with the `@` alias, and the root lockfile updated via `pnpm install`.
+- [x] B4-2 Test `src/adapters/rag-contracts.ts` conversions: `queued` → `pending`,
+      `job_id`, delete and document responses. Done in `104e395` and `71c744e`,
+      limited to the conversions that actually exist in the frontend adapter
+      (`queued → pending`, `job_id → jobId`, defaults, `RAG_PATHS`,
+      `toOriginBaseUrl` normalization). Delete/document/list converters exist
+      only in `ts-agent/src/adapters/rag-contracts.ts:73-108` and were excluded
+      by explicit user-approved scope; adding them would change frontend
+      behavior rather than add coverage.
+- [x] B4-3 Test `src/services/ragServices.ts`, including the missing-`await`
+      failure mode already observed in `agentServices.ts`. Done in `8c59639`
+      (all three services with mocked I/O) and `1cf9233` (deterministic SSE
+      ordering regression). The production fix was already present at
+      `agentServices.ts:151`, so no source change was made.
 
 **Acceptance.** Frontend tests run in CI from B1 and pass locally.
+
+**Progress (2026-11-28).** Four work units on
+`test/frontend-vitest-harness`: `104e395` (harness + adapter tests), `8c59639`
+(ragServices tests), `1cf9233` (agentServices regression + CI step), `71c744e`
+(origin base URL coverage added from independent verification feedback). RDD
+was off (clone-local decision) and TDD was not configured, so ordinary
+functional checks were used. Observed: 13 frontend tests in 3 files, frozen
+lockfile install exit 0, frontend build exit 0 with the pre-existing chunk-size
+warning, `check-contract-boundary.mjs` clean, `pnpm check:contracts` exit 0
+with both generated artifacts unchanged, and the workflow parsed with 17 steps
+in order (`Test ts-agent` → `Test front-ai-toolkit` → `Build front-ai-toolkit`).
+An independent verifier had no shell in its runtime, so the parent re-ran the
+full gate; no source defect was found. Pushed as `test/frontend-vitest-harness`
+and proposed as PR #139 with the `type:chore` label; merge was not performed.
 
 ## Explicitly deferred — not a bug
 
@@ -254,6 +280,13 @@ endpoint becomes part of the public contract.
 | 2026-11-28 | Reject tool results resolved after the deadline through the timeout path | A tool ignoring `AbortSignal` must never be reported as success |
 | 2026-11-28 | Commit this ODD document last for B3 | Explicitly authorized with the B3 plan |
 | 2026-11-28 | Push B3 and open PR #138 with `type:bug` | User explicitly authorized push and PR; merge and B4 start wait for the merge |
+| 2026-11-28 | Merge PR #138 as `a032f08` | User confirmed the merge before B4 started |
+| 2026-11-28 | Limit B4-2 to conversions that exist in the frontend adapter | Delete/document/list converters live in ts-agent; adding them would change behavior, not coverage |
+| 2026-11-28 | Ship harness and first adapter tests in one commit | `vitest run` exits non-zero with no test files, so the harness needs at least one test |
+| 2026-11-28 | Node-only Vitest environment without jsdom | Only adapters and services are tested; no component rendering is involved |
+| 2026-11-28 | Add `toOriginBaseUrl` coverage in `71c744e` | Independent verification found the exported normalization untested |
+| 2026-11-28 | Commit this ODD document last for B4 | Explicitly authorized with the B4 plan |
+| 2026-11-28 | Push B4 and open PR #139 with `type:chore` | User explicitly authorized push and PR; merge is a separate decision |
 
 ## Next step
 
@@ -262,6 +295,8 @@ complete and MERGED via PR #137 as `3bca925` (`a0ddda2`, `7298f8c`, `fbe84d0`
 and the documentation commit). B3 is complete on
 `fix/agent-adapter-and-tool-errors` (`7b4364a`, `5d20cec`, `aee1fc3`, `98cd521`
 and this documentation commit), with green focused and full checks. It was
-pushed and proposed as PR #138 with the `type:bug` label; merge remains a user
-decision. B4 (`test/frontend-vitest-harness`) is next; start it from the B3
-boundary after B3 is merged.
+pushed as PR #138 with the `type:bug` label and MERGED as `a032f08`. B4 is
+complete on `test/frontend-vitest-harness` (`104e395`, `8c59639`, `1cf9233`,
+`71c744e` and this documentation commit), with green focused and full checks.
+It was pushed and proposed as PR #139 with the `type:chore` label; merge remains
+a user decision. All four branches are implemented; only the B4 merge is pending.
