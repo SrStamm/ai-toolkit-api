@@ -7,6 +7,24 @@ import {
   type ToolError,
   type ToolResult,
 } from "../../src/types/tools";
+import { collectSseEvents, type SseEvent } from "../helpers/sse";
+
+interface CapturedDecision {
+  action: string;
+  tool_name?: string;
+}
+
+interface CapturedEventData {
+  type: string;
+  state?: string;
+  tool?: string;
+  status?: string;
+  step?: number;
+  token?: string;
+  content?: string;
+  error?: ToolError | string;
+  decision: CapturedDecision;
+}
 
 vi.mock("ioredis", () => ({
   Redis: class {
@@ -69,17 +87,9 @@ describe("runtime", () => {
       const { Runtime } = await import("../../src/runtime/runtime.js");
       const rt = new Runtime(fakeLlm, fakeMemory, { maxSteps: 4, retryBackoffMs: 1 });
       fakeLlm.chat.mockResolvedValueOnce(llmReply(JSON.stringify({ action: "ask_user", message: "dame dominio" })));
-      const events: Array<{ event: string; data: any }> = [];
-      for await (const c of rt.runStream({ query: "hi" })) {
-        const lines = c.split("\n");
-        let ev = "";
-        let dataStr = "";
-        for (const line of lines) {
-          if (line.startsWith("event:")) ev = line.slice(6).trim();
-          if (line.startsWith("data:")) dataStr = line.slice(5).trim();
-        }
-        if (ev && dataStr) events.push({ event: ev, data: JSON.parse(dataStr) });
-      }
+      const events = await collectSseEvents<CapturedEventData>(
+        rt.runStream({ query: "hi" }),
+      );
       expect(events.map((e) => e.event)).toEqual([
         "state_changed",
         "agent_decision",
@@ -98,17 +108,9 @@ describe("runtime", () => {
       fakeLlm.chat
         .mockResolvedValueOnce(llmReply(JSON.stringify({ action: "final_answer" })))
         .mockResolvedValueOnce(llmReply("LA RESPUESTA"));
-      const events: Array<{ event: string; data: any }> = [];
-      for await (const c of rt.runStream({ query: "hi" })) {
-        const lines = c.split("\n");
-        let ev = "";
-        let dataStr = "";
-        for (const line of lines) {
-          if (line.startsWith("event:")) ev = line.slice(6).trim();
-          if (line.startsWith("data:")) dataStr = line.slice(5).trim();
-        }
-        if (ev && dataStr) events.push({ event: ev, data: JSON.parse(dataStr) });
-      }
+      const events = await collectSseEvents<CapturedEventData>(
+        rt.runStream({ query: "hi" }),
+      );
       const eventNames = events.map((e) => e.event);
       expect(eventNames).toContain("state_changed");
       expect(eventNames).toContain("llm_token");
@@ -126,17 +128,9 @@ describe("runtime", () => {
         .mockResolvedValueOnce(llmReply(JSON.stringify({ action: "call_tool", tool_name: "nope", args: {} })))
         .mockResolvedValueOnce(llmReply(JSON.stringify({ action: "final_answer" })))
         .mockResolvedValueOnce(llmReply("done"));
-      const events: Array<{ event: string; data: any }> = [];
-      for await (const c of rt.runStream({ query: "hi" })) {
-        const lines = c.split("\n");
-        let ev = "";
-        let dataStr = "";
-        for (const line of lines) {
-          if (line.startsWith("event:")) ev = line.slice(6).trim();
-          if (line.startsWith("data:")) dataStr = line.slice(5).trim();
-        }
-        if (ev && dataStr) events.push({ event: ev, data: JSON.parse(dataStr) });
-      }
+      const events = await collectSseEvents<CapturedEventData>(
+        rt.runStream({ query: "hi" }),
+      );
       const toolDone = events.find((e) => e.event === "tool_done");
       expect(toolDone).toBeDefined();
       expect(toolDone?.data.status).toBe("error");
@@ -156,17 +150,9 @@ describe("runtime", () => {
       fakeLlm.chat.mockResolvedValueOnce(
         llmReply(JSON.stringify({ action: "call_tool", tool_name: "__t_complete", args: {} })),
       );
-      const events: Array<{ event: string; data: any }> = [];
-      for await (const c of rt.runStream({ query: "hi" })) {
-        const lines = c.split("\n");
-        let ev = "";
-        let dataStr = "";
-        for (const line of lines) {
-          if (line.startsWith("event:")) ev = line.slice(6).trim();
-          if (line.startsWith("data:")) dataStr = line.slice(5).trim();
-        }
-        if (ev && dataStr) events.push({ event: ev, data: JSON.parse(dataStr) });
-      }
+      const events = await collectSseEvents<CapturedEventData>(
+        rt.runStream({ query: "hi" }),
+      );
       const toolDone = events.find((e) => e.event === "tool_done");
       expect(toolDone?.data.status).toBe("success");
       expect(events.some((e) => e.event === "llm_token" && e.data.token === "DONE")).toBe(true);
@@ -177,28 +163,11 @@ describe("runtime", () => {
   });
 
   describe("runStream failure handling", () => {
-    type StreamEventPayload = {
-      event: string;
-      data: { type: string; state?: string; error?: string };
-    };
-
     const collectEvents = async (
       rt: Runtime,
       query: string,
-    ): Promise<StreamEventPayload[]> => {
-      const events: StreamEventPayload[] = [];
-      for await (const chunk of rt.runStream({ query })) {
-        const lines = chunk.split("\n");
-        let ev = "";
-        let dataStr = "";
-        for (const line of lines) {
-          if (line.startsWith("event:")) ev = line.slice(6).trim();
-          if (line.startsWith("data:")) dataStr = line.slice(5).trim();
-        }
-        if (ev && dataStr) events.push({ event: ev, data: JSON.parse(dataStr) });
-      }
-      return events;
-    };
+    ): Promise<SseEvent<CapturedEventData>[]> =>
+      collectSseEvents<CapturedEventData>(rt.runStream({ query }));
 
     it("emits a failed state and an error event when maxSteps is exhausted", async () => {
       const { registerTool } = await import("../../src/tools/registry.js");
@@ -300,38 +269,11 @@ describe("runtime", () => {
   });
 
   describe("runStream tool error handling", () => {
-    type CapturedEvent = {
-      event: string;
-      data: {
-        type: string;
-        state?: string;
-        tool?: string;
-        status?: string;
-        step?: number;
-        token?: string;
-        content?: string;
-        error?: ToolError | string;
-        decision?: { action: string; tool_name?: string };
-      };
-    };
-
     const collectToolEvents = async (
       rt: Runtime,
       query = "hi",
-    ): Promise<CapturedEvent[]> => {
-      const events: CapturedEvent[] = [];
-      for await (const chunk of rt.runStream({ query })) {
-        const lines = chunk.split("\n");
-        let ev = "";
-        let dataStr = "";
-        for (const line of lines) {
-          if (line.startsWith("event:")) ev = line.slice(6).trim();
-          if (line.startsWith("data:")) dataStr = line.slice(5).trim();
-        }
-        if (ev && dataStr) events.push({ event: ev, data: JSON.parse(dataStr) });
-      }
-      return events;
-    };
+    ): Promise<SseEvent<CapturedEventData>[]> =>
+      collectSseEvents<CapturedEventData>(rt.runStream({ query }));
 
     const registerTestTool = async (
       name: string,
@@ -360,13 +302,13 @@ describe("runtime", () => {
     const finalAnswerReply = () =>
       llmReply(JSON.stringify({ action: "final_answer" }));
 
-    const toolErrorFrom = (events: CapturedEvent[]): ToolError => {
+    const toolErrorFrom = (events: SseEvent<CapturedEventData>[]): ToolError => {
       const event = events.find((e) => e.event === "tool_error");
       expect(event).toBeDefined();
       return event?.data.error as ToolError;
     };
 
-    const toolDoneEvents = (events: CapturedEvent[]) =>
+    const toolDoneEvents = (events: SseEvent<CapturedEventData>[]) =>
       events.filter((e) => e.event === "tool_done");
 
     const baseConfig = {

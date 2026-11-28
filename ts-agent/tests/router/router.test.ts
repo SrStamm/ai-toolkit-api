@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import { Router } from "../../src/router/router";
 import type { LLMInterface } from "../../src/lib/llm/client";
 import type { LLMResponse } from "../../src/types/llm";
-import { ActionType, type ToolContext } from "../../src/types/agent";
+import { ActionType } from "../../src/types/agent";
+import { makeToolContext } from "../helpers/tool-context";
 
 function makeResponse(content: string): LLMResponse {
   return {
@@ -11,17 +12,6 @@ function makeResponse(content: string): LLMResponse {
     cost: { input_cost: 0, output_cost: 0, total_cost: 0 },
     model: "test",
     provider: "test",
-  };
-}
-
-function makeCtx(overrides: Partial<ToolContext> = {}): ToolContext {
-  return {
-    hasContext: false,
-    toolExecutionCount: 0,
-    citations: [],
-    failedToolAttempts: {},
-    maxToolRetries: 1,
-    ...overrides,
   };
 }
 
@@ -37,7 +27,7 @@ describe("Router.getDecision", () => {
       '{"action":"call_tool","tool_name":"list_documents","args":{"domain":"fastapi"}}',
     );
 
-    const decision = await router.getDecision("list docs", makeCtx());
+    const decision = await router.getDecision("list docs", makeToolContext());
 
     expect(decision).toEqual({
       action: ActionType.CALL_TOOL,
@@ -49,7 +39,7 @@ describe("Router.getDecision", () => {
   it("defaults args to an empty object when call_tool has no args", async () => {
     const { router } = createRouter('{"action":"call_tool","tool_name":"list_documents"}');
 
-    const decision = await router.getDecision("list docs", makeCtx());
+    const decision = await router.getDecision("list docs", makeToolContext());
 
     expect(decision).toEqual({
       action: ActionType.CALL_TOOL,
@@ -61,7 +51,7 @@ describe("Router.getDecision", () => {
   it("returns a final_answer decision", async () => {
     const { router } = createRouter('{"action":"final_answer"}');
 
-    const decision = await router.getDecision("hola", makeCtx());
+    const decision = await router.getDecision("hola", makeToolContext());
 
     expect(decision).toEqual({ action: ActionType.FINAL_ANSWER });
   });
@@ -69,7 +59,7 @@ describe("Router.getDecision", () => {
   it("returns an ask_user decision with a top-level message", async () => {
     const { router } = createRouter('{"action":"ask_user","message":"top-level msg"}');
 
-    const decision = await router.getDecision("ingest this", makeCtx());
+    const decision = await router.getDecision("ingest this", makeToolContext());
 
     expect(decision).toEqual({ action: ActionType.ASK_USER, message: "top-level msg" });
   });
@@ -77,7 +67,7 @@ describe("Router.getDecision", () => {
   it("returns an ask_user decision with a nested args.message", async () => {
     const { router } = createRouter('{"action":"ask_user","args":{"message":"nested msg"}}');
 
-    const decision = await router.getDecision("ingest this", makeCtx());
+    const decision = await router.getDecision("ingest this", makeToolContext());
 
     expect(decision).toEqual({ action: ActionType.ASK_USER, message: "nested msg" });
   });
@@ -85,7 +75,7 @@ describe("Router.getDecision", () => {
   it("falls back to final_answer on invalid JSON content", async () => {
     const { router } = createRouter("not json");
 
-    const decision = await router.getDecision("hola", makeCtx());
+    const decision = await router.getDecision("hola", makeToolContext());
 
     expect(decision).toEqual({ action: ActionType.FINAL_ANSWER });
   });
@@ -93,7 +83,7 @@ describe("Router.getDecision", () => {
   it("falls back to final_answer on valid JSON with an unknown shape", async () => {
     const { router } = createRouter('{"foo":1}');
 
-    const decision = await router.getDecision("hola", makeCtx());
+    const decision = await router.getDecision("hola", makeToolContext());
 
     expect(decision).toEqual({ action: ActionType.FINAL_ANSWER });
   });
@@ -103,7 +93,7 @@ describe("Router.getDecision", () => {
       '{"action":"call_tool","tool_name":"retrieve_context","args":{}}',
     );
 
-    const decision = await router.getDecision("more context", makeCtx({ hasContext: true }));
+    const decision = await router.getDecision("more context", makeToolContext({ hasContext: true }));
 
     expect(decision).toEqual({ action: ActionType.FINAL_ANSWER });
   });
@@ -113,7 +103,7 @@ describe("Router.getDecision", () => {
 
     const decision = await router.getDecision(
       "list docs again",
-      makeCtx({ lastTool: "list_documents" }),
+      makeToolContext({ lastTool: "list_documents" }),
     );
 
     expect(decision).toEqual({ action: ActionType.FINAL_ANSWER });
@@ -122,7 +112,7 @@ describe("Router.getDecision", () => {
   it("passes through an unknown tool name without validating its existence", async () => {
     const { router } = createRouter('{"action":"call_tool","tool_name":"nope"}');
 
-    const decision = await router.getDecision("do the unknown thing", makeCtx());
+    const decision = await router.getDecision("do the unknown thing", makeToolContext());
 
     expect(decision).toEqual({
       action: ActionType.CALL_TOOL,
