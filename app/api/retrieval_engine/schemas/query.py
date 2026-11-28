@@ -1,5 +1,7 @@
 from pydantic import BaseModel, Field, field_validator
 
+from app.api.retrieval_engine.schemas.validators import normalize_optional_lowercase
+
 from .response import Citation
 
 class QueryRequest(BaseModel):
@@ -10,10 +12,8 @@ class QueryRequest(BaseModel):
     @field_validator("domain", "topic")
     @classmethod
     def normalize_lowercase(cls, v: str | None) -> str | None:
-        """Normalize to lowercase"""
-        if v:
-            return v.lower().strip()
-        return v
+        """Normalize optional filters to lowercase."""
+        return normalize_optional_lowercase(v)
 
 class Metadata(BaseModel):
     tokens: int = Field(ge=0)

@@ -3,7 +3,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 
-from app.api.exceptions import ApiError
+from app.api.exceptions import api_error
 from app.domain.source_identity import make_pdf_source, source_lookup_keys
 from .exceptions import InvalidFilterError, VectorStoreError
 from .service import RAGService, get_rag_service
@@ -99,14 +99,14 @@ async def delete_document(
         for key in source_lookup_keys(source):
             rag_service.vector_store.delete_by_filter({"source": key})
     except InvalidFilterError as exc:
-        raise ApiError(
+        raise api_error(
             status_code=400,
             code="invalid_filter",
             message=str(exc),
             retryable=False,
         ) from exc
     except VectorStoreError as exc:
-        raise ApiError(
+        raise api_error(
             status_code=503,
             code="vector_store_error",
             message="Vector store unavailable",
@@ -130,7 +130,7 @@ async def get_documents_metadata(
             break
 
     if metadata is None:
-        raise ApiError(
+        raise api_error(
             status_code=404,
             code="document_not_found",
             message=f"Document not found: {source}",
@@ -176,7 +176,7 @@ async def ingest_file_job_endpoint(
     job_serv: JobService = Depends(JobService),
 ):
     if not (file.filename or "").lower().endswith(".pdf"):
-        raise ApiError(
+        raise api_error(
             status_code=400,
             code="invalid_file_type",
             message="File must be a PDF",
@@ -219,7 +219,7 @@ async def get_status_job(job_id: str, job_serv: JobService = Depends(JobService)
     try:
         return job_serv.get_state(job_id)
     except ValueError as exc:
-        raise ApiError(
+        raise api_error(
             status_code=404,
             code="job_not_found",
             message=f"Job not found: {job_id}",
