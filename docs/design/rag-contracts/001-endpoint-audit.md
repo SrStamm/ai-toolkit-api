@@ -33,8 +33,9 @@ schema refactor; it does not define the final contracts.
 ## Response models observed
 
 The `schemas/` package now contains `request.py`, `response.py` and `query.py`.
-`query.py` holds the LlamaIndex-facing models (`QueryRequest`, `QueryResponse`,
-`Citation`, `Metadata`, `LLMAnswer`). Public RAG responses are in
+`query.py` holds the query models (`QueryRequest`, `QueryResponse`,
+`Citation`, `Metadata`, `LLMAnswer`) used by the custom RAG service and schema
+tests. Public RAG responses are in
 `response.py`: `SearchResponse`, `ListDocumentsResponse`,
 `DocumentMetadataResponse`, `DeleteDocumentResponse`, `IngestJobResponse`,
 `JobStatusResponse`, `SourceMetadata`, `ErrorResponse`.
