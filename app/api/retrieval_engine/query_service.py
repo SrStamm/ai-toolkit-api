@@ -236,17 +236,22 @@ class QueryService:
         """Streaming RAG query."""
         start_pipeline = time.perf_counter()
 
-        # Retrieve
-        query_result = self.retrieve(user_question, domain, topic)
+        # Embedding and Qdrant I/O are blocking; keep them off the event loop.
+        query_result = await asyncio.to_thread(
+            self.retrieve, user_question, domain, topic
+        )
         self.logger.info("query_chunks_retrieved", quantity=len(query_result))
 
         if not query_result:
             yield f"data: {json.dumps({'type': 'error', 'content': 'No results found'})}\n\n"
             return
 
-        # Rerank
-        rerank_result = self.reranker.rerank(
-            user_question, query_result, limit=ASK_CONTEXT_LIMIT
+        # Reranking is also synchronous CPU-bound work.
+        rerank_result = await asyncio.to_thread(
+            self.reranker.rerank,
+            user_question,
+            query_result,
+            limit=ASK_CONTEXT_LIMIT,
         )
         self.logger.info("chunks_reranked", quantity=len(rerank_result))
 

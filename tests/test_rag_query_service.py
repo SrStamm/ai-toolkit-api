@@ -1,9 +1,10 @@
 """Unit tests for the query service's context and citation contract."""
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -284,3 +285,35 @@ async def test_chat_stream_uses_at_most_five_reranked_chunks() -> None:
         "citations"
     ]) == 5
     assert reranker.rerank.call_args.kwargs["limit"] == 5
+
+
+@pytest.mark.asyncio
+async def test_chat_stream_offloads_blocking_retrieval_and_reranking() -> None:
+    chunks = [_chunk("first", "a.pdf")]
+    service, _, _, reranker, _ = _build_service(chunks)
+    service.llm_client.generate_content_stream.return_value = _stream_response(
+        _llm_response()
+    )
+    real_to_thread = asyncio.to_thread
+    dispatched: list = []
+
+    async def spy(func, /, *args, **kwargs):
+        dispatched.append(func)
+        return await real_to_thread(func, *args, **kwargs)
+
+    with patch(
+        "app.api.retrieval_engine.query_service.asyncio.to_thread",
+        side_effect=spy,
+    ):
+        events = [
+            json.loads(line.removeprefix("data: "))
+            async for line in service.chat_stream(uuid4(), "question")
+        ]
+
+    assert dispatched == [service.retrieve, reranker.rerank]
+    assert [event["type"] for event in events] == [
+        "content",
+        "citations",
+        "metadata",
+        "done",
+    ]
