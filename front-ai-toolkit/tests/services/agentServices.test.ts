@@ -39,7 +39,7 @@ describe("agentAskStream", () => {
     const eventParsed = createDeferred<void>();
     const endCalled = createDeferred<void>();
     const order: string[] = [];
-    const onEvent = vi.fn((_name: string, _data: Record<string, unknown>) => {
+    const onEvent = vi.fn(() => {
       order.push("event");
       eventParsed.resolve();
     });

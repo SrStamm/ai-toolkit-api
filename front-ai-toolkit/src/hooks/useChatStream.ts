@@ -3,6 +3,10 @@ import { agentAskStream, uploadAndIngestFile } from "@/services/agentServices";
 import type { AgentQuestion } from "@/types/agent";
 import { showToastError } from "@/components/toast";
 import { useJobContext } from "@/contexts/JobContext";
+import {
+  citationsFromDoneEvent,
+  type DoneEventMetadata,
+} from "@/utils/citations";
 
 // Remove unused fields from Message interface - task status now lives in JobContext
 
@@ -289,7 +293,7 @@ export function useChatStream({
             }
             const finalContent = accumulatedContent || (data.content as string);
             // Support both formats: top-level task_id (legacy) and metadata.job_id (tools)
-            const metadata = data.metadata as { job_id?: string } | undefined;
+            const metadata = data.metadata as DoneEventMetadata | undefined;
             const currentTaskId =
               (typeof data.task_id === "string" ? data.task_id : undefined) ||
               metadata?.job_id ||
@@ -302,7 +306,7 @@ export function useChatStream({
                       ...msg,
                       content: parseAnswer(finalContent),
                       isStreaming: false,
-                      citations: (data.citations as string[]) || [],
+                      citations: citationsFromDoneEvent(data),
                     }
                   : msg,
               ),
