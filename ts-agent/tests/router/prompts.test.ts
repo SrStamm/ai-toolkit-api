@@ -1,22 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { buildRoutingPrompt, buildFinalAnswerPrompt } from "../../src/router/prompts";
-import type { ToolContext } from "../../src/types/agent";
+import { makeToolContext } from "../helpers/tool-context";
 import { ToolErrorCodes, type ToolError } from "../../src/types/tools";
-
-function makeCtx(overrides: Partial<ToolContext> = {}): ToolContext {
-  return {
-    hasContext: false,
-    toolExecutionCount: 0,
-    citations: [],
-    failedToolAttempts: {},
-    maxToolRetries: 1,
-    ...overrides,
-  };
-}
 
 describe("buildRoutingPrompt", () => {
   it("includes the provided tool list text", () => {
-    const prompt = buildRoutingPrompt("TOOL_LIST_SENTINEL", makeCtx());
+    const prompt = buildRoutingPrompt("TOOL_LIST_SENTINEL", makeToolContext());
 
     expect(prompt).toContain("TOOL_LIST_SENTINEL");
   });
@@ -24,7 +13,7 @@ describe("buildRoutingPrompt", () => {
   it("interpolates hasContext, toolExecutionCount and lastTool values", () => {
     const prompt = buildRoutingPrompt(
       "tools",
-      makeCtx({ hasContext: true, toolExecutionCount: 7, lastTool: "list_documents" }),
+      makeToolContext({ hasContext: true, toolExecutionCount: 7, lastTool: "list_documents" }),
     );
 
     expect(prompt).toContain("Have context: true");
@@ -33,32 +22,32 @@ describe("buildRoutingPrompt", () => {
   });
 
   it("renders None for lastTool and lastToolResult when undefined", () => {
-    const prompt = buildRoutingPrompt("tools", makeCtx());
+    const prompt = buildRoutingPrompt("tools", makeToolContext());
 
     expect(prompt).toContain("Last tool executed: None");
     expect(prompt).toContain("Last tool result: None");
   });
 
   it("includes lastToolResult when provided", () => {
-    const prompt = buildRoutingPrompt("tools", makeCtx({ lastToolResult: "RESULT_SENTINEL" }));
+    const prompt = buildRoutingPrompt("tools", makeToolContext({ lastToolResult: "RESULT_SENTINEL" }));
 
     expect(prompt).toContain("Last tool result: RESULT_SENTINEL");
   });
 
   it("does not advertise the phantom ingest_pdf_file tool", () => {
-    const prompt = buildRoutingPrompt("tools", makeCtx());
+    const prompt = buildRoutingPrompt("tools", makeToolContext());
 
     expect(prompt).not.toContain("ingest_pdf_file");
   });
 
   it("does not render invalid double braces", () => {
-    const prompt = buildRoutingPrompt("tools", makeCtx());
+    const prompt = buildRoutingPrompt("tools", makeToolContext());
 
     expect(prompt).not.toContain("{{");
   });
 
   it("still advertises URL ingestion via ingest_document", () => {
-    const prompt = buildRoutingPrompt("tools", makeCtx());
+    const prompt = buildRoutingPrompt("tools", makeToolContext());
 
     expect(prompt).toContain("URL INGESTION FLOW");
     expect(prompt).toContain("ingest_document");
@@ -72,7 +61,7 @@ describe("buildRoutingPrompt", () => {
       retryable: false,
       timestamp: 1700000000000,
     };
-    const prompt = buildRoutingPrompt("tools", makeCtx({ lastToolError }));
+    const prompt = buildRoutingPrompt("tools", makeToolContext({ lastToolError }));
 
     expect(prompt).toContain("Last tool error: BAD_REQUEST (not retryable): invalid input");
   });
