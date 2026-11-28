@@ -62,6 +62,8 @@ class GroqProvider(RetryableProvider):
             "model": self.model,
             "messages": chat_messages,
         }
+        if self.config.max_tokens is not None:
+            data["max_tokens"] = self.config.max_tokens
 
         with httpx.Client(timeout=self._timeout) as client:
             response = client.post(url, headers=headers, json=data)
@@ -101,6 +103,8 @@ class GroqProvider(RetryableProvider):
             "messages": [{"role": "user", "content": prompt}],
             "stream": True,
         }
+        if self.config.max_tokens is not None:
+            data["max_tokens"] = self.config.max_tokens
 
         accumulated_content = ""
         prompt_tokens = 0
@@ -163,7 +167,9 @@ class GroqProvider(RetryableProvider):
             "messages": chat_messages,
             "stream": True,
         }
-        
+        if self.config.max_tokens is not None:
+            data["max_tokens"] = self.config.max_tokens
+
         accumulated_content = ""
         prompt_tokens = 0
         completion_tokens = 0

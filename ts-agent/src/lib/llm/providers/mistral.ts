@@ -39,6 +39,7 @@ export class MistralProvider implements LLMInterface {
     private apiKey: string,
     private model: string,
     private temperature: number,
+    private maxTokens?: number,
   ) {
     this.endpoint = `${this.baseUrl}/chat/completions`;
   }
@@ -51,6 +52,7 @@ export class MistralProvider implements LLMInterface {
       model: this.model,
       messages: messages,
       temperature: this.temperature,
+      ...(this.maxTokens !== undefined && { max_tokens: this.maxTokens }),
 
       ...(this.baseUrl.includes("mistral") && {
         response_format: { type: "json_object" },

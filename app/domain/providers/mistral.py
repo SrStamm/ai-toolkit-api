@@ -67,6 +67,8 @@ class MistralProvider(RetryableProvider):
             "temperature": self.config.temperature,
             "response_format": {"type": "json_object"},
         }
+        if self.config.max_tokens is not None:
+            data["max_tokens"] = self.config.max_tokens
 
         headers = {
             "Authorization": f"Bearer {self.api_key}",
@@ -123,6 +125,8 @@ class MistralProvider(RetryableProvider):
             "temperature": self.config.temperature,
             "stream": True,
         }
+        if self.config.max_tokens is not None:
+            data["max_tokens"] = self.config.max_tokens
 
         prompt_tokens = 0
         completion_tokens = 0
@@ -191,7 +195,9 @@ class MistralProvider(RetryableProvider):
             "temperature": self.config.temperature,
             "stream": True,
         }
-        
+        if self.config.max_tokens is not None:
+            data["max_tokens"] = self.config.max_tokens
+
         accumulated_content = ""
         prompt_tokens = 0
         completion_tokens = 0

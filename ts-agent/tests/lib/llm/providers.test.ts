@@ -79,6 +79,22 @@ describe("llm providers", () => {
       await expect(p.chat([], "sys")).rejects.toThrow(/LLM client failed: 500/);
     });
 
+    it("sends max_tokens from the model config", async () => {
+      const p = new MistralProvider("https://api.mistral.ai/v1", "k", "m", 0.1, 4096);
+      fetchMock.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          model: "m",
+          usage: { prompt_tokens: 0, total_tokens: 0, completion_tokens: 0 },
+          choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: "ok" } }],
+        }),
+      });
+      await p.chat([], "sys");
+      const opts = fetchMock.mock.calls[0][1] as any;
+      expect(JSON.parse(opts.body).max_tokens).toBe(4096);
+    });
+
     it("success maps content/usage/cost/model and provider mistral", async () => {
       const p = new MistralProvider("https://api.mistral.ai/v1", "k", "m", 0.1);
       fetchMock.mockResolvedValue({
@@ -130,6 +146,22 @@ describe("llm providers", () => {
         text: async () => "boom",
       });
       await expect(p.chat([], "sys")).rejects.toThrow(/Groq API failed/);
+    });
+
+    it("sends max_tokens from the model config", async () => {
+      const p = new GroqProvider("https://api.groq.com/openai/v1", "k", "llama", 0.2, 4096);
+      fetchMock.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          model: "llama",
+          usage: { prompt_tokens: 0, total_tokens: 0, completion_tokens: 0 },
+          choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: "hi" } }],
+        }),
+      });
+      await p.chat([{ role: "user", content: "q" }], "sys");
+      const opts = fetchMock.mock.calls[0][1] as any;
+      expect(JSON.parse(opts.body).max_tokens).toBe(4096);
     });
 
     it("success maps and provider is groq", async () => {

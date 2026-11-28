@@ -31,6 +31,7 @@ export class GroqProvider implements LLMInterface {
     private apiKey: string,
     private model: string,
     private temperature: number,
+    private maxTokens?: number,
   ) {
     this.endpoint = `${this.baseUrl}/chat/completions`;
   }
@@ -40,6 +41,7 @@ export class GroqProvider implements LLMInterface {
       model: this.model,
       messages: [{ role: "system", content: systemPrompt }, ...messages],
       temperature: this.temperature,
+      ...(this.maxTokens !== undefined && { max_tokens: this.maxTokens }),
       // Explicitly disable tool calling — Groq/Llama activates it by default
       tools: [],
       tool_choice: "none",
