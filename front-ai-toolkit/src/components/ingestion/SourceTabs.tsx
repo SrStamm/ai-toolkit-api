@@ -4,6 +4,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { showToastError } from "@/components/toast";
 import { ingestFileJob, ingestURLJob } from "@/services/ragServices";
 import { useJobContext } from "@/contexts/JobContext";
+import { createPendingJob } from "@/utils/pendingJob";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
@@ -48,14 +49,7 @@ export function SourceTabs({
     try {
       const response = await ingestURLJob({ url, domain, topic });
       if (response.jobId) {
-        addJob({
-          id: response.jobId,
-          type: "job",
-          source: "ingestion-ui",
-          status: "pending",
-          progress: 0,
-          message: "Iniciando...",
-        });
+        addJob(createPendingJob(response.jobId, "ingestion-ui"));
         setLoading(false);
       }
     } catch {
@@ -82,14 +76,7 @@ export function SourceTabs({
       const response = await ingestFileJob(formData);
 
       if (response.jobId) {
-        addJob({
-          id: response.jobId,
-          type: "job",
-          source: "ingestion-ui",
-          status: "pending",
-          progress: 0,
-          message: "Subiendo...",
-        });
+        addJob(createPendingJob(response.jobId, "ingestion-ui", "Subiendo..."));
         setLoading(false);
       }
     } catch {

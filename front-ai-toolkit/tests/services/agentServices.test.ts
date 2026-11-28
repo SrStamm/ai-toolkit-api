@@ -39,7 +39,7 @@ describe("agentAskStream", () => {
     const eventParsed = createDeferred<void>();
     const endCalled = createDeferred<void>();
     const order: string[] = [];
-    const onEvent = vi.fn((_name: string, _data: Record<string, unknown>) => {
+    const onEvent = vi.fn(() => {
       order.push("event");
       eventParsed.resolve();
     });
@@ -72,5 +72,42 @@ describe("agentAskStream", () => {
 
     expect(onEnd).toHaveBeenCalledTimes(1);
     expect(order).toEqual(["event", "end"]);
+  });
+
+  it("parses trailing SSE event block without a trailing blank-line delimiter", async () => {
+    const firstRead = createDeferred<ReadableStreamReadResult<Uint8Array>>();
+    const secondRead = createDeferred<ReadableStreamReadResult<Uint8Array>>();
+    const reader = {
+      read: vi
+        .fn()
+        .mockImplementationOnce(() => firstRead.promise)
+        .mockImplementationOnce(() => secondRead.promise),
+    };
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      body: { getReader: () => reader },
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("VITE_URL", "https://agent.example");
+
+    const onEvent = vi.fn();
+    const onEnd = vi.fn();
+
+    agentAskStream({ query: "hello" }, {}, onEvent, undefined, onEnd);
+
+    firstRead.resolve({
+      done: false,
+      value: new TextEncoder().encode(
+        'event: final_message\ndata: {"message":"done"}',
+      ),
+    });
+    secondRead.resolve({ done: true, value: undefined });
+
+    await vi.waitFor(() => {
+      expect(onEnd).toHaveBeenCalledTimes(1);
+    });
+
+    expect(onEvent).toHaveBeenCalledWith("final_message", { message: "done" });
+    expect(onEnd).toHaveBeenCalledTimes(1);
   });
 });

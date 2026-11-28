@@ -15,6 +15,7 @@ import type {
   SearchRequest as WireSearchRequest,
   SearchResponse as WireSearchResponse,
 } from "@ai-toolkit/rag-contracts";
+export { toOriginBaseUrl } from "@ai-toolkit/rag-contracts";
 import type {
   DeleteDocumentResponse,
   DocumentMetadataResponse,
@@ -36,11 +37,6 @@ export const RAG_PATHS = {
   ingestJob: "/rag/ingest/job",
   jobStatus: "/rag/job/{job_id}",
 } as const satisfies Record<string, RagPath>;
-
-/** Accept both an origin and the legacy `.../rag` value used in current .env files. */
-export function toOriginBaseUrl(url: string): string {
-  return url.replace(/\/rag\/?$/, "").replace(/\/$/, "");
-}
 
 export function toWireSearch(query: string, opts: SearchOptions): WireSearchRequest {
   return {

@@ -3,7 +3,6 @@ import {
   RAG_PATHS,
   fromIngestJobResponse,
   fromJobStatusResponse,
-  toOriginBaseUrl,
   toWireIngestUrl,
 } from "../../src/adapters/rag-contracts";
 
@@ -97,18 +96,4 @@ describe("front rag-contracts adapter", () => {
     });
   });
 
-  it("normalizes legacy rag suffixes and trailing slashes from the origin base URL", () => {
-    expect(toOriginBaseUrl("https://api.example.com/rag")).toBe(
-      "https://api.example.com",
-    );
-    expect(toOriginBaseUrl("https://api.example.com/rag/")).toBe(
-      "https://api.example.com",
-    );
-    expect(toOriginBaseUrl("https://api.example.com/")).toBe(
-      "https://api.example.com",
-    );
-    expect(toOriginBaseUrl("https://api.example.com")).toBe(
-      "https://api.example.com",
-    );
-  });
 });
