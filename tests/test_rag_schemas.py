@@ -4,9 +4,10 @@ import pytest
 from pydantic import ValidationError
 
 from app.api.retrieval_engine.jobs.schemas import JobStatus
-from app.api.retrieval_engine.schemas.query import Citation, Metadata, QueryRequest
+from app.api.retrieval_engine.schemas.query import Metadata, QueryRequest
 from app.api.retrieval_engine.schemas.request import IngestRequest, SearchRequest
 from app.api.retrieval_engine.schemas.response import (
+    Citation,
     DeleteDocumentResponse,
     ErrorResponse,
     IngestJobResponse,

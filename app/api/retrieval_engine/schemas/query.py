@@ -1,5 +1,7 @@
 from pydantic import BaseModel, Field, field_validator
 
+from .response import Citation
+
 class QueryRequest(BaseModel):
     text: str = Field(min_length=5, max_length=1000)
     domain: str | None = Field(None, max_length=50)
@@ -12,11 +14,6 @@ class QueryRequest(BaseModel):
         if v:
             return v.lower().strip()
         return v
-
-class Citation(BaseModel):
-    source: str
-    chunk_index: int = Field(ge=0)
-    text: str
 
 class Metadata(BaseModel):
     tokens: int = Field(ge=0)
