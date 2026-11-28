@@ -19,7 +19,7 @@ import {
   toWireSearch,
 } from "../adapters/rag-contracts";
 import { logger } from "./logger";
-import { HttpToolError, toCodeError } from "../types/tool-error";
+import { performRagRequest } from "./rag-http";
 
 const log = logger.child("rag-client");
 
@@ -58,32 +58,21 @@ class HTTPRagClient implements RagClient {
       domain: opts.domain,
     });
 
-    const startTime = Date.now();
-
-    const response = await fetch(`${this.baseUrl}${RAG_PATHS.search}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(toWireSearch(query, opts)),
-      signal,
-    });
-
-    if (!response.ok) {
-      const code = toCodeError(response);
-      log.error("search_failed", {
-        status: response.status,
-        duration_ms: Date.now() - startTime,
-      });
-      throw new HttpToolError(
-        response.status,
-        code,
-        `RAG request failed (${response.status})`,
-      );
-    }
+    const { response, elapsedMs } = await performRagRequest(
+      `${this.baseUrl}${RAG_PATHS.search}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(toWireSearch(query, opts)),
+        signal,
+      },
+      { failureEvent: "search_failed" },
+    );
 
     const result = fromSearchResponse(await response.json());
 
     log.info("search_completed", {
-      duration_ms: Date.now() - startTime,
+      duration_ms: elapsedMs(),
       has_context: !!result.context,
       citation_count: result.citations?.length ?? 0,
     });
@@ -100,32 +89,21 @@ class HTTPRagClient implements RagClient {
       domain: data.domain,
     });
 
-    const startTime = Date.now();
-
-    const response = await fetch(`${this.baseUrl}${RAG_PATHS.ingestJob}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(toWireIngest(data)),
-      signal,
-    });
-
-    if (!response.ok) {
-      const code = toCodeError(response);
-      log.error("ingest_failed", {
-        status: response.status,
-        duration_ms: Date.now() - startTime,
-      });
-      throw new HttpToolError(
-        response.status,
-        code,
-        `RAG request failed (${response.status})`,
-      );
-    }
+    const { response, elapsedMs } = await performRagRequest(
+      `${this.baseUrl}${RAG_PATHS.ingestJob}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(toWireIngest(data)),
+        signal,
+      },
+      { failureEvent: "ingest_failed" },
+    );
 
     const result = fromIngestJobResponse(await response.json());
 
     log.info("ingest_completed", {
-      duration_ms: Date.now() - startTime,
+      duration_ms: elapsedMs(),
       job_id: result.job_id,
     });
 
@@ -138,36 +116,21 @@ class HTTPRagClient implements RagClient {
   ): Promise<DeleteDocumentResponse> {
     log.debug("delete_start", { source });
 
-    const startTime = Date.now();
-
     const path = RAG_PATHS.document.replace(
       "{source}",
       encodeURIComponent(source),
     );
-    const response = await fetch(`${this.baseUrl}${path}`, {
-      method: "DELETE",
-      signal,
-    });
-
-    if (!response.ok) {
-      const code = toCodeError(response);
-      log.error("delete_failed", {
-        source,
-        status: response.status,
-        duration_ms: Date.now() - startTime,
-      });
-      throw new HttpToolError(
-        response.status,
-        code,
-        `RAG request failed (${response.status})`,
-      );
-    }
+    const { response, elapsedMs } = await performRagRequest(
+      `${this.baseUrl}${path}`,
+      { method: "DELETE", signal },
+      { failureEvent: "delete_failed", failureFields: { source } },
+    );
 
     const result = fromDeleteDocumentResponse(await response.json());
 
     log.info("delete_completed", {
       source,
-      duration_ms: Date.now() - startTime,
+      duration_ms: elapsedMs(),
     });
 
     return result;
@@ -179,34 +142,20 @@ class HTTPRagClient implements RagClient {
   ): Promise<ListDocumentsResponse> {
     log.debug("list_sources_start", { domain });
 
-    const startTime = Date.now();
-
     const url = domain
       ? `${this.baseUrl}${RAG_PATHS.documents}?domain=${encodeURIComponent(domain)}`
       : `${this.baseUrl}${RAG_PATHS.documents}`;
 
-    const response = await fetch(url, {
-      method: "POST",
-      signal,
-    });
-
-    if (!response.ok) {
-      const code = toCodeError(response);
-      log.error("list_sources_failed", {
-        status: response.status,
-        duration_ms: Date.now() - startTime,
-      });
-      throw new HttpToolError(
-        response.status,
-        code,
-        `RAG request failed (${response.status})`,
-      );
-    }
+    const { response, elapsedMs } = await performRagRequest(
+      url,
+      { method: "POST", signal },
+      { failureEvent: "list_sources_failed" },
+    );
 
     const result = fromListDocumentsResponse(await response.json());
 
     log.info("list_sources_completed", {
-      duration_ms: Date.now() - startTime,
+      duration_ms: elapsedMs(),
       status: result.status,
       document_count: result.metadata.count,
     });
@@ -220,37 +169,17 @@ class HTTPRagClient implements RagClient {
   ): Promise<DocumentMetadataResponse> {
     log.debug("get_metadata_start", { source });
 
-    const startTime = Date.now();
-
-    const response = await fetch(
+    const { response, elapsedMs } = await performRagRequest(
       `${this.baseUrl}${RAG_PATHS.metadata}?source=${encodeURIComponent(source)}`,
-      {
-        method: "GET",
-        signal,
-      },
+      { method: "GET", signal },
+      { failureEvent: "get_metadata_failed", failureFields: { source } },
     );
-
-    if (!response.ok) {
-      const code = toCodeError(response);
-
-      log.error("get_metadata_failed", {
-        source,
-        status: response.status,
-        duration_ms: Date.now() - startTime,
-      });
-
-      throw new HttpToolError(
-        response.status,
-        code,
-        `RAG request failed (${response.status})`,
-      );
-    }
 
     const result = fromDocumentMetadataResponse(await response.json());
 
     log.info("get_metadata_completed", {
       source,
-      duration_ms: Date.now() - startTime,
+      duration_ms: elapsedMs(),
       status: result.status,
     });
 
