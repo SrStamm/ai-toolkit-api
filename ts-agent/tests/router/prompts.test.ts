@@ -74,7 +74,7 @@ describe("buildRoutingPrompt", () => {
     };
     const prompt = buildRoutingPrompt("tools", makeCtx({ lastToolError }));
 
-    expect(prompt).toContain("Last tool error: bad_request (not retryable): invalid input");
+    expect(prompt).toContain("Last tool error: BAD_REQUEST (not retryable): invalid input");
   });
 });
 

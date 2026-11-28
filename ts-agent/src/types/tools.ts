@@ -3,7 +3,7 @@ import type { Citation, SourceMetadata } from "./rag-api";
 
 export type ToolResult =
   | { ok: true; output: string; metadata: ToolMetadata; complete?: boolean }
-  | { ok: false; error: string; retryable: boolean };
+  | { ok: false; error: string; retryable: boolean; code?: ToolErrorCode };
 
 export interface ToolMetadata {
   citations?: Citation[];
@@ -50,9 +50,9 @@ export const ToolErrorCodes = {
   TIMEOUT: "TIMEOUT",
   NETWORK_ERROR: "NETWORK_ERROR",
   RATE_LIMITED: "RATE_LIMITED",
-  HTTP_5XX: "http_error",
-  BAD_REQUEST: "bad_request",
-  NOT_FOUND: "not_found",
+  HTTP_5XX: "HTTP_5XX",
+  BAD_REQUEST: "BAD_REQUEST",
+  NOT_FOUND: "NOT_FOUND",
   TOOL_NOT_FOUND: "TOOL_NOT_FOUND",
   INVALID_RESPONSE: "INVALID_RESPONSE",
   CANCELLED: "CANCELLED",

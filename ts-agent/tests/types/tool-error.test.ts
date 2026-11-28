@@ -46,26 +46,26 @@ describe("toToolError", () => {
     expect(typeof error.timestamp).toBe("number");
   });
 
-  it("classifies a 400 HttpToolError as non-retryable bad_request", () => {
+  it("classifies a 400 HttpToolError as non-retryable BAD_REQUEST", () => {
     const error = toToolError(
       "search",
       new HttpToolError(400, ToolErrorCodes.BAD_REQUEST, "bad request"),
       false,
     );
 
-    expect(error.code).toBe("bad_request");
+    expect(error.code).toBe("BAD_REQUEST");
     expect(error.retryable).toBe(false);
     expect(error.message).toBe("bad request");
   });
 
-  it("classifies a 500 HttpToolError as retryable http_error", () => {
+  it("classifies a 500 HttpToolError as retryable HTTP_5XX", () => {
     const error = toToolError(
       "search",
       new HttpToolError(500, ToolErrorCodes.HTTP_5XX, "server error"),
       false,
     );
 
-    expect(error.code).toBe("http_error");
+    expect(error.code).toBe("HTTP_5XX");
     expect(error.retryable).toBe(true);
   });
 
