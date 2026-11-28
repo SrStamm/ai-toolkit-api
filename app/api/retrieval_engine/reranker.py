@@ -10,8 +10,8 @@ from app.infrastructure.storage.interfaces import VectorStoreInterface
 class RerankerInterface(Protocol):
     """Protocol for reranker implementations."""
 
-    def rerank(self, query: str, results: list) -> list:
-        """Rerank search results based on query relevance."""
+    def rerank(self, query: str, results: list, limit: int) -> list:
+        """Rerank search results and return at most ``limit`` of them."""
         ...
 
 
@@ -23,9 +23,9 @@ class Reranker:
     def __init__(self, vector_store: VectorStoreInterface) -> None:
         self.vector_store = vector_store
 
-    def rerank(self, query: str, results: list) -> list:
-        """Rerank results using the configured model."""
+    def rerank(self, query: str, results: list, limit: int) -> list:
+        """Rerank results using the configured model, capped at ``limit``."""
         if not results:
             return []
 
-        return self.vector_store.rerank(query, results)
+        return self.vector_store.rerank(query, results, limit)

@@ -36,8 +36,8 @@ class VectorStoreInterface(ABC):
         pass
 
     @abstractmethod
-    def rerank(self, query: str, search_result: list) -> List[Any]:
-        """Sort order results"""
+    def rerank(self, query: str, search_result: list, limit: int) -> List[Any]:
+        """Sort results and return at most ``limit`` of them."""
         pass
 
     @abstractmethod

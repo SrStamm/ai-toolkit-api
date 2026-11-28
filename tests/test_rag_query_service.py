@@ -1,16 +1,19 @@
 """Unit tests for the query service's context and citation contract."""
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
 
 from app.api.retrieval_engine.exceptions import VectorStoreError
 from app.api.retrieval_engine.query_service import QueryService
+from app.api.retrieval_engine.reranker import Reranker
 from app.api.retrieval_engine.schemas.query import Citation, QueryResponse
+from app.infrastructure.storage.qdrant_client import QdrantStore
 
 
 def _chunk(
@@ -198,4 +201,119 @@ async def test_chat_stream_emits_serialized_citation_objects() -> None:
     ] == [
         {"source": "a.pdf", "chunk_index": 4, "text": "first"},
         {"source": "b.pdf", "chunk_index": 7, "text": "second"},
+    ]
+
+
+def test_get_context_applies_top_k_after_reranking() -> None:
+    chunks = [_chunk(f"chunk-{i}", f"{i}.pdf") for i in range(12)]
+    service, _, _, reranker, _ = _build_service(chunks)
+    reranked = list(reversed(chunks))
+    reranker.rerank.side_effect = lambda query, results, limit: reranked[:limit]
+
+    _, citations = service.get_context("question", top_k=10)
+
+    assert citations == [f"{i}.pdf" for i in range(11, 1, -1)]
+
+
+def test_get_context_reranks_all_candidates_with_explicit_limit() -> None:
+    chunks = [_chunk(f"chunk-{i}", f"{i}.pdf") for i in range(12)]
+    service, _, _, reranker, _ = _build_service(chunks)
+
+    service.get_context("question", top_k=10)
+
+    assert reranker.rerank.call_args.kwargs["limit"] == 20
+    assert len(reranker.rerank.call_args.args[1]) == 12
+
+
+def test_reranker_forwards_explicit_limit_to_store() -> None:
+    chunks = [_chunk(f"chunk-{i}", "a.pdf") for i in range(12)]
+    vector_store = MagicMock()
+    vector_store.rerank.side_effect = lambda query, results, limit: results[:limit]
+    reranker = Reranker(vector_store)
+
+    result = reranker.rerank("question", chunks, limit=3)
+
+    assert result == chunks[:3]
+    vector_store.rerank.assert_called_once_with("question", chunks, 3)
+
+
+def test_qdrant_store_rerank_honors_explicit_limit() -> None:
+    hits = [_chunk(f"chunk-{i}", "a.pdf") for i in range(12)]
+    fake_self = SimpleNamespace(
+        rerank_model=MagicMock(predict=MagicMock(return_value=[0.9] * 12)),
+        rerank_threshold=0.0,
+    )
+
+    result = QdrantStore.rerank(fake_self, "question", hits, limit=10)
+
+    assert len(result) == 10
+
+
+def test_ask_uses_at_most_five_reranked_chunks() -> None:
+    chunks = [_chunk(f"chunk-{i}", f"{i}.pdf") for i in range(12)]
+    service, _, _, reranker, _ = _build_service(chunks)
+    reranker.rerank.side_effect = lambda query, results, limit: results[:limit]
+    service.llm_client.generate_content.return_value = _llm_response()
+
+    response = service.ask(uuid4(), "question")
+
+    assert [citation.source for citation in response.citations] == [
+        "0.pdf",
+        "1.pdf",
+        "2.pdf",
+        "3.pdf",
+        "4.pdf",
+    ]
+    assert reranker.rerank.call_args.kwargs["limit"] == 5
+
+
+@pytest.mark.asyncio
+async def test_chat_stream_uses_at_most_five_reranked_chunks() -> None:
+    chunks = [_chunk(f"chunk-{i}", f"{i}.pdf") for i in range(12)]
+    service, _, _, reranker, _ = _build_service(chunks)
+    reranker.rerank.side_effect = lambda query, results, limit: results[:limit]
+    service.llm_client.generate_content_stream.return_value = _stream_response(
+        _llm_response()
+    )
+
+    events = [
+        json.loads(line.removeprefix("data: "))
+        async for line in service.chat_stream(uuid4(), "question")
+    ]
+
+    assert len([event for event in events if event["type"] == "citations"][0][
+        "citations"
+    ]) == 5
+    assert reranker.rerank.call_args.kwargs["limit"] == 5
+
+
+@pytest.mark.asyncio
+async def test_chat_stream_offloads_blocking_retrieval_and_reranking() -> None:
+    chunks = [_chunk("first", "a.pdf")]
+    service, _, _, reranker, _ = _build_service(chunks)
+    service.llm_client.generate_content_stream.return_value = _stream_response(
+        _llm_response()
+    )
+    real_to_thread = asyncio.to_thread
+    dispatched: list = []
+
+    async def spy(func, /, *args, **kwargs):
+        dispatched.append(func)
+        return await real_to_thread(func, *args, **kwargs)
+
+    with patch(
+        "app.api.retrieval_engine.query_service.asyncio.to_thread",
+        side_effect=spy,
+    ):
+        events = [
+            json.loads(line.removeprefix("data: "))
+            async for line in service.chat_stream(uuid4(), "question")
+        ]
+
+    assert dispatched == [service.retrieve, reranker.rerank]
+    assert [event["type"] for event in events] == [
+        "content",
+        "citations",
+        "metadata",
+        "done",
     ]

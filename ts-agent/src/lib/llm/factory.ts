@@ -69,6 +69,7 @@ export function getLlmProvider(overrides?: LlmOverrides): LLMInterface {
         apiKey,
         model,
         0.5,
+        modelConfig.maxTokens,
       );
     case "mistral":
       return new MistralProvider(
@@ -76,6 +77,7 @@ export function getLlmProvider(overrides?: LlmOverrides): LLMInterface {
         apiKey,
         model,
         0.5,
+        modelConfig.maxTokens,
       );
     default:
       throw new Error(

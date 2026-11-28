@@ -146,7 +146,9 @@ class QdrantStore(VectorStoreInterface):
             self.client.upsert(collection_name=COLLECTION_NAME, points=batch)
 
     @time_response
-    def rerank(self, query: str, search_result: list) -> List[models.ScoredPoint]:
+    def rerank(
+        self, query: str, search_result: list, limit: int
+    ) -> List[models.ScoredPoint]:
         if not search_result:
             return []
 
@@ -183,7 +185,7 @@ class QdrantStore(VectorStoreInterface):
                 unique_filtered.append(hit)
                 seen_texts.add(text_content)
 
-        top_context = unique_filtered[:5]
+        top_context = unique_filtered[:limit]
 
         return top_context
 
