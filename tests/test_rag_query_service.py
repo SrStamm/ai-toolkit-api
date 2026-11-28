@@ -432,3 +432,68 @@ async def test_chat_stream_offloads_blocking_retrieval_and_reranking() -> None:
         "metadata",
         "done",
     ]
+
+
+def test_context_marker_resolves_to_reranked_hit_and_citation() -> None:
+    first = _chunk(
+        "first", "a.pdf", chunk_index=2, section="Intro", chunk_id="id-1"
+    )
+    second = _chunk("second", "b.pdf", chunk_index=7, chunk_id="id-2")
+    service, _, _, reranker, _ = _build_service([second, first])
+    reranked = [first, second]
+    reranker.rerank.return_value = reranked
+    service.llm_client.generate_content.return_value = _llm_response()
+
+    context, source_names = service.get_context("question")
+    response = service.ask(uuid4(), "question")
+
+    marker, payload = _context_blocks(context)[0]
+    hit = reranked[0]
+    assert marker == "[1]"
+    assert payload == {
+        "source": hit.payload["source"],
+        "section": hit.payload["section"],
+        "text": hit.payload["text"],
+        "chunk_index": hit.payload["chunk_index"],
+        "chunk_id": str(hit.id),
+    }
+    citation = response.citations[0]
+    assert (citation.source, citation.chunk_index, citation.text) == (
+        hit.payload["source"],
+        hit.payload["chunk_index"],
+        hit.payload["text"],
+    )
+    assert source_names[0] == citation.source
+
+
+@pytest.mark.asyncio
+async def test_stream_citations_follow_context_marker_order() -> None:
+    first = _chunk("first", "a.pdf", chunk_index=2, chunk_id="id-1")
+    second = _chunk("second", "b.pdf", chunk_index=7, chunk_id="id-2")
+    service, _, _, reranker, _ = _build_service([second, first])
+    reranked = [first, second]
+    reranker.rerank.return_value = reranked
+    service.llm_client.generate_content_stream.return_value = _stream_response(
+        _llm_response()
+    )
+
+    context, source_names = service.get_context("question")
+    events = [
+        json.loads(line.removeprefix("data: "))
+        async for line in service.chat_stream(uuid4(), "question")
+    ]
+    citations = [event for event in events if event["type"] == "citations"][0][
+        "citations"
+    ]
+
+    for marker_index, (marker, payload) in enumerate(_context_blocks(context)):
+        hit = reranked[marker_index]
+        assert marker == f"[{marker_index + 1}]"
+        assert payload["chunk_id"] == str(hit.id)
+        assert payload["source"] == hit.payload["source"]
+        assert citations[marker_index] == {
+            "source": hit.payload["source"],
+            "chunk_index": hit.payload["chunk_index"],
+            "text": hit.payload["text"],
+        }
+    assert source_names == [hit.payload["source"] for hit in reranked]
