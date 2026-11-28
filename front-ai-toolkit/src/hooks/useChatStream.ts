@@ -4,6 +4,7 @@ import type { AgentQuestion } from "@/types/agent";
 import { showToastError } from "@/components/toast";
 import { useJobContext } from "@/contexts/JobContext";
 import { applyAssistantFailure } from "@/utils/assistantFailure";
+import { createPendingJob } from "@/utils/pendingJob";
 import {
   citationsFromDoneEvent,
   type DoneEventMetadata,
@@ -306,14 +307,7 @@ export function useChatStream({
 
             // Add job to global context so the frontend can poll its progress
             if (currentTaskId) {
-              addJob({
-                id: currentTaskId as string,
-                type: "job",
-                source: "agent-chat",
-                status: "pending",
-                progress: 0,
-                message: "Iniciando...",
-              });
+              addJob(createPendingJob(currentTaskId as string, "agent-chat"));
             }
 
             setIsLoading(false);
