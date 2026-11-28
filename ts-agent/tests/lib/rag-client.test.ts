@@ -133,7 +133,7 @@ describe("rag-client", () => {
     expect(res).toEqual({ status: "deleted", source: "a/b c" });
   });
 
-  it("listSources POSTs /documents with domain body", async () => {
+  it("listSources POSTs /documents with an encoded domain query parameter", async () => {
     const { httpClient } = await import("../../src/lib/rag-client.js");
     fetchMock.mockResolvedValue({
       ok: true,
@@ -145,13 +145,36 @@ describe("rag-client", () => {
       }),
     });
 
-    await httpClient.listSources("dom");
+    const controller = new AbortController();
+    await httpClient.listSources("dom/ai & more", controller.signal);
+    const call = fetchMock.mock.calls[0];
+    expect(call[0]).toBe(`${base}/documents?domain=dom%2Fai%20%26%20more`);
+    const opts = call[1] as any;
+    expect(opts.method).toBe("POST");
+    expect(opts.body).toBeUndefined();
+    expect(opts.headers).toBeUndefined();
+    expect(opts.signal).toBe(controller.signal);
+  });
+
+  it("listSources omits the domain parameter and body without a domain", async () => {
+    const { httpClient } = await import("../../src/lib/rag-client.js");
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        status: "success",
+        metadata: { documents: [], count: 0 },
+        output: "ok",
+      }),
+    });
+
+    await httpClient.listSources();
     const call = fetchMock.mock.calls[0];
     expect(call[0]).toBe(`${base}/documents`);
     const opts = call[1] as any;
     expect(opts.method).toBe("POST");
-    expect(opts.headers).toEqual({ "Content-Type": "application/json" });
-    expect(JSON.parse(opts.body)).toEqual({ domain: "dom" });
+    expect(opts.body).toBeUndefined();
+    expect(opts.headers).toBeUndefined();
   });
 
   it("getSourceMetadata GETs /documents/metadata with encoded source", async () => {

@@ -181,10 +181,12 @@ class HTTPRagClient implements RagClient {
 
     const startTime = Date.now();
 
-    const response = await fetch(`${this.baseUrl}${RAG_PATHS.documents}`, {
+    const url = domain
+      ? `${this.baseUrl}${RAG_PATHS.documents}?domain=${encodeURIComponent(domain)}`
+      : `${this.baseUrl}${RAG_PATHS.documents}`;
+
+    const response = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ domain }),
       signal,
     });
 
