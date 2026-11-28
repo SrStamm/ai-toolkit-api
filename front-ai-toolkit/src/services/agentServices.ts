@@ -35,6 +35,34 @@ interface AgentAskOptions {
   signal?: AbortSignal;
 }
 
+const dispatchEventBlock = (
+  block: string,
+  onEvent: (eventName: string, data: Record<string, unknown>) => void,
+  label: string,
+): void => {
+  const lines = block.split("\n");
+  let eventName = "";
+  let dataStr = "";
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("event:")) {
+      eventName = trimmed.substring(6).trim();
+    } else if (trimmed.startsWith("data:")) {
+      dataStr = trimmed.substring(5).trim();
+    }
+  }
+
+  if (eventName && dataStr) {
+    try {
+      const data = JSON.parse(dataStr);
+      onEvent(eventName, data);
+    } catch (err) {
+      console.error(label, dataStr, err);
+    }
+  }
+};
+
 export const agentAskStream = (
   body: AgentQuestion,
   options: AgentAskOptions = {},
@@ -99,52 +127,13 @@ export const agentAskStream = (
 
           for (const eventBlock of events) {
             if (!eventBlock.trim()) continue;
-
-            const lines = eventBlock.split("\n");
-            let eventName = "";
-            let dataStr = "";
-
-            for (const line of lines) {
-              const trimmed = line.trim();
-              if (trimmed.startsWith("event:")) {
-                eventName = trimmed.substring(6).trim();
-              } else if (trimmed.startsWith("data:")) {
-                dataStr = trimmed.substring(5).trim();
-              }
-            }
-
-            if (eventName && dataStr) {
-              try {
-                const data = JSON.parse(dataStr);
-                onEvent(eventName, data);
-              } catch (err) {
-                console.error("Failed to parse SSE data:", dataStr, err);
-              }
-            }
+            dispatchEventBlock(eventBlock, onEvent, "Failed to parse SSE data:");
           }
         }
 
         // Process any remaining buffer
         if (buffer.trim()) {
-          const lines = buffer.split("\n");
-          let eventName = "";
-          let dataStr = "";
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (trimmed.startsWith("event:")) {
-              eventName = trimmed.substring(6).trim();
-            } else if (trimmed.startsWith("data:")) {
-              dataStr = trimmed.substring(5).trim();
-            }
-          }
-          if (eventName && dataStr) {
-            try {
-              const data = JSON.parse(dataStr);
-              onEvent(eventName, data);
-            } catch (err) {
-              console.error("Failed to parse final SSE data:", dataStr, err);
-            }
-          }
+          dispatchEventBlock(buffer, onEvent, "Failed to parse final SSE data:");
         }
       };
 
