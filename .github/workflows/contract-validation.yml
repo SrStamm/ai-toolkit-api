@@ -1,0 +1,74 @@
+name: Contract validation
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  validate-contracts:
+    runs-on: ubuntu-latest
+    env:
+      PROMETHEUS_MULTIPROC_DIR: ${{ runner.temp }}/prom
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: app/requirements.txt
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Install Python dependencies
+        run: |
+          mkdir -p "$PROMETHEUS_MULTIPROC_DIR"
+          python -m venv app/.venv
+          app/.venv/bin/python -m pip install -r app/requirements.txt
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check generated contracts are in sync
+        run: pnpm check:contracts
+
+      - name: Check contract import boundary
+        run: pnpm check:contract-boundary
+
+      - name: Typecheck rag-contracts
+        run: pnpm --filter @ai-toolkit/rag-contracts exec tsc --noEmit -p tsconfig.json
+
+      - name: Typecheck ts-agent
+        run: pnpm --filter @ai-toolkit/ts-agent exec tsc --noEmit -p tsconfig.json
+
+      - name: Typecheck front-ai-toolkit
+        run: |
+          pnpm --filter front-ai-toolkit exec tsc --noEmit -p tsconfig.app.json
+          pnpm --filter front-ai-toolkit exec tsc --noEmit -p tsconfig.node.json
+
+      - name: Test RAG contracts
+        run: |
+          app/.venv/bin/python -m pytest \
+            tests/test_openapi_generation.py \
+            tests/test_rag_query_service.py \
+            tests/test_rag_routes.py \
+            tests/test_rag_schemas.py \
+            tests/test_rag_store_errors.py
+
+      - name: Test ts-agent
+        run: pnpm --filter @ai-toolkit/ts-agent test
+
+      - name: Build front-ai-toolkit
+        run: pnpm --filter front-ai-toolkit build
