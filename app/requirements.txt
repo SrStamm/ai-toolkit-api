@@ -25,9 +25,4 @@ prometheus-client
 # datasets
 
 
-llama-index
-llama-index-vector-stores-qdrant 
-llama-index-embeddings-huggingface 
-llama-index-readers-file
-
 pyyaml==6.0.1
