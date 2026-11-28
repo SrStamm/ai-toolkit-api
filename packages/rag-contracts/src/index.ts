@@ -1,5 +1,7 @@
 import type { operations, paths } from "./generated/api.js";
 
+export { toOriginBaseUrl } from "./origin-url.js";
+
 export type SearchRequest = operations["searchDocuments"]["requestBody"]["content"]["application/json"];
 export type IngestRequest = operations["ingestDocumentJob"]["requestBody"]["content"]["application/json"];
 

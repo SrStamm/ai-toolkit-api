@@ -5,17 +5,13 @@ import type {
   IngestRequest,
   IngestJobResponse as WireInjestJobResponse,
 } from "@ai-toolkit/rag-contracts";
+export { toOriginBaseUrl } from "@ai-toolkit/rag-contracts";
 
 export const RAG_PATHS = {
   ingestJob: "/rag/ingest/job",
   ingestFileJob: "/rag/ingest-file/job",
   jobStatus: "/rag/job/{job_id}",
 } as const satisfies Record<string, RagPath>;
-
-/** Accept both an origin and the legacy `.../rag` value used in current .env files. */
-export function toOriginBaseUrl(url: string): string {
-  return url.replace(/\/rag\/?$/, "").replace(/\/$/, "");
-}
 
 export type RagCitation = SearchResponse["citations"][number];
 export type FrontendJobStatus = "pending" | "running" | "completed" | "failed";

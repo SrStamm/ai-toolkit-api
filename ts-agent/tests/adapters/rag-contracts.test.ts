@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { RagPath } from "@ai-toolkit/rag-contracts";
+import { toOriginBaseUrl as sharedToOriginBaseUrl } from "@ai-toolkit/rag-contracts";
 import {
   RAG_PATHS,
   fromDeleteDocumentResponse,
@@ -118,9 +119,11 @@ describe("rag-contracts adapter", () => {
     expect(fromDocumentMetadataResponse(payload)).toEqual(payload);
   });
 
-  it("toOriginBaseUrl strips the legacy /rag suffix", () => {
+  it("toOriginBaseUrl re-exports the shared implementation", () => {
+    expect(toOriginBaseUrl).toBe(sharedToOriginBaseUrl);
     expect(toOriginBaseUrl("http://host:8000/rag")).toBe("http://host:8000");
     expect(toOriginBaseUrl("http://host:8000/rag/")).toBe("http://host:8000");
+    expect(toOriginBaseUrl("http://host:8000/")).toBe("http://host:8000");
     expect(toOriginBaseUrl("http://host:8000")).toBe("http://host:8000");
   });
 });
