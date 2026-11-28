@@ -20,6 +20,20 @@ HTTP_ERROR_CODES: dict[int, str] = {
 }
 
 
+def error_response(
+    status_code: int, code: str, message: str, retryable: bool = False
+) -> JSONResponse:
+    """Build a JSON response with the standard API error envelope."""
+    return JSONResponse(
+        status_code=status_code,
+        content=ErrorResponse(
+            code=code,
+            message=message,
+            retryable=retryable,
+        ).model_dump(),
+    )
+
+
 def register_exceptions_handlers(app: FastAPI) -> None:
     """Register handlers that convert exceptions into ErrorResponse bodies."""
 
@@ -32,13 +46,11 @@ def register_exceptions_handlers(app: FastAPI) -> None:
             status_code=exc.status_code,
             path=str(request.url),
         )
-        return JSONResponse(
+        return error_response(
             status_code=exc.status_code,
-            content=ErrorResponse(
-                code=exc.code,
-                message=exc.message,
-                retryable=exc.retryable,
-            ).model_dump(),
+            code=exc.code,
+            message=exc.message,
+            retryable=exc.retryable,
         )
 
     @app.exception_handler(StarletteHTTPException)
@@ -46,13 +58,11 @@ def register_exceptions_handlers(app: FastAPI) -> None:
         request: Request, exc: StarletteHTTPException
     ) -> JSONResponse:
         logger.warning("http_error", detail=exc.detail, path=str(request.url))
-        return JSONResponse(
+        return error_response(
             status_code=exc.status_code,
-            content=ErrorResponse(
-                code=HTTP_ERROR_CODES.get(exc.status_code, "http_error"),
-                message=str(exc.detail),
-                retryable=False,
-            ).model_dump(),
+            code=HTTP_ERROR_CODES.get(exc.status_code, "http_error"),
+            message=str(exc.detail),
+            retryable=False,
         )
 
     @app.exception_handler(RequestValidationError)
@@ -62,13 +72,11 @@ def register_exceptions_handlers(app: FastAPI) -> None:
         logger.error(
             "validation_error", detail=str(exc.errors()), path=str(request.url)
         )
-        return JSONResponse(
+        return error_response(
             status_code=422,
-            content=ErrorResponse(
-                code="validation_error",
-                message=str(exc.errors()),
-                retryable=False,
-            ).model_dump(),
+            code="validation_error",
+            message=str(exc.errors()),
+            retryable=False,
         )
 
     @app.exception_handler(Exception)
@@ -76,11 +84,9 @@ def register_exceptions_handlers(app: FastAPI) -> None:
         request: Request, exc: Exception
     ) -> JSONResponse:
         logger.error("unhandled_error", path=str(request.url), error=str(exc))
-        return JSONResponse(
+        return error_response(
             status_code=500,
-            content=ErrorResponse(
-                code="internal_error",
-                message="Internal Server Error",
-                retryable=False,
-            ).model_dump(),
+            code="internal_error",
+            message="Internal Server Error",
+            retryable=False,
         )
