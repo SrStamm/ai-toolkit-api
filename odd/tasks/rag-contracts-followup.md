@@ -3,12 +3,15 @@
 ## Status
 
 IN PROGRESS — B1 MERGED to `main` as `a4e7c15` via PR #135; its CI fix PR #136
-is also MERGED, leaving `main` at `048f152`. B2 is implemented on
-`fix/rag-contract-gaps` (`a0ddda2`, `7298f8c`, `fbe84d0` plus this documentation
-commit); B3–B4 pending. Written 2026-11-28 from a read-only audit of `0117cb5`.
-The user explicitly authorized B1 implementation, push and PR, the CI fixes,
-the ruleset update, both merges, B2 implementation and the final documentation
-commit. B2 has not been pushed or proposed as a PR.
+is also MERGED, advancing `main` to `048f152`. B2 is MERGED to `main` as
+`3bca925` via PR #137 after `validate-contracts` passed. B3 is implemented on
+`fix/agent-adapter-and-tool-errors` (`7b4364a`, `5d20cec`, `aee1fc3` plus this
+documentation commit); B4 pending. Written 2026-11-28 from a read-only audit of
+`0117cb5`. The user explicitly authorized B1 implementation, push and PR, the
+CI fixes, the ruleset update, both merges, B2 implementation, its final
+documentation commit, push/PR and the B2 merge, and B3 implementation, its
+work-unit commits and this documentation commit. B3 has not been pushed or
+proposed as a PR.
 
 ## Objective
 
@@ -30,8 +33,9 @@ reviewable on its own branch.
 ## Why four branches
 
 Branches 1–4 of the original roadmap are merged (#124, #125, #126, #131–#134),
-as is B1 of this follow-up (#135, with its CI fix in #136).
-The remaining work spans four unrelated areas and roughly 500–700 changed lines.
+as are B1 (#135, with its CI fix in #136) and B2 (#137) of this follow-up. B3
+is implemented on its own branch, pending delivery. The remaining work spans
+four unrelated areas and roughly 500–700 changed lines.
 One PR would mix reviewers, checks and rollback boundaries. More importantly,
 the CI guard (B1) should land before the fixes it is meant to watch.
 
@@ -148,25 +152,44 @@ and the frontend build succeeded with its pre-existing chunk-size warning.
 
 **Goal.** Fix the real defects found in the agent after the adapters shipped.
 
-- [ ] B3-1 `listSources` sends `domain` in a JSON body
+- [x] B3-1 `listSources` sends `domain` in a JSON body
       (`ts-agent/src/lib/rag-client.ts:184-189`) while the generated contract
       (`api.ts:320-329`) and router (`app/api/retrieval_engine/router.py:67-70`)
       expect a query parameter. The filter is silently dropped. Fix the call and
       the test that codifies the wrong behavior
-      (`ts-agent/tests/lib/rag-client.test.ts:155`).
-- [ ] B3-2 Timeout is cooperative: `timedOut` is only checked in the `catch`
+      (`ts-agent/tests/lib/rag-client.test.ts:155`). Done in `7b4364a`: encoded
+      query parameter on POST `/documents`, no body or Content-Type, signal
+      preserved; both domain and no-domain cases covered.
+- [x] B3-2 Timeout is cooperative: `timedOut` is only checked in the `catch`
       path (`ts-agent/src/runtime/runtime.ts:479-529`). A tool that ignores
       `AbortSignal` and resolves late is still accepted as success. Re-check the
-      deadline after resolution.
-- [ ] B3-3 Error-code casing is inconsistent in `ts-agent/src/types/tools.ts:49-64`
+      deadline after resolution. Done in `5d20cec`: the deadline is re-checked
+      after resolution and routed through the timeout error path; abort event
+      is used as the test barrier so the test is deterministic.
+- [x] B3-3 Error-code casing is inconsistent in `ts-agent/src/types/tools.ts:49-64`
       (`http_error`, `bad_request` vs `NETWORK_ERROR`, `HTTP_4XX`). Pick one
-      convention; codes reach both the LLM and the frontend.
-- [ ] B3-4 `ok:false` tool results are wrapped in a plain `Error`, losing their
-      origin code (`ts-agent/src/runtime/runtime.ts:518-524`). Preserve it.
-- [ ] B3-5 Add/adjust Vitest cases for each fix; run the boundary guard.
+      convention; codes reach both the LLM and the frontend. Done in `aee1fc3`:
+      UPPER_SNAKE_CASE everywhere; the frontend reads only `error.message`.
+- [x] B3-4 `ok:false` tool results are wrapped in a plain `Error`, losing their
+      origin code (`ts-agent/src/runtime/runtime.ts:518-524`). Preserve it. Done
+      in `aee1fc3`: optional `code` on the failure variant of `ToolResult`,
+      passed through `toToolError`'s existing `forced` option.
+- [x] B3-5 Add/adjust Vitest cases for each fix; run the boundary guard. Done
+      across the three work units; boundary and contract drift guards clean.
 
 **Acceptance.** `domain` reaches the backend filter; late resolution cannot be
 reported as success; one code convention; origin code preserved.
+
+**Progress (2026-11-28).** Three work units on
+`fix/agent-adapter-and-tool-errors`: `7b4364a` (rag-client URL/test),
+`5d20cec` (deadline re-check/runtime test), `aee1fc3` (code convention,
+origin code, affected tests). RDD was off (clone-local decision) and TDD was
+not configured, so ordinary functional checks were used. Observed: focused
+Vitest 14 + 24 + 59 tests passed per unit, `tsc --noEmit` exit 0 after each
+unit, full `pnpm test` 137 passed in 13 files (parent spot-check reproduced),
+`node scripts/check-contract-boundary.mjs` clean and `pnpm check:contracts`
+exit 0 with both generated artifacts unchanged. `git diff --check` clean.
+No push or PR was made.
 
 ## B4 — `test/frontend-vitest-harness`
 
@@ -223,10 +246,19 @@ endpoint becomes part of the public contract.
 | 2026-11-28 | Keep `QueryService.get_context(top_k=5)` | Internal service default used by roughly ten tests, not an HTTP contract default |
 | 2026-11-28 | Generate defaulted properties as optional with `--default-non-nullable=false` | openapi-typescript 7.13.0 otherwise emits `top_k: number` even though `top_k` is absent from OpenAPI `required`; regeneration must stay deterministic |
 | 2026-11-28 | Commit this ODD document last | Explicitly authorized after all implementation work units |
+| 2026-11-28 | Merge B2 PR #137 after green `validate-contracts` | User accepted the PR; merge commit `3bca925` |
+| 2026-11-28 | Send `domain` as an encoded query parameter on POST `/documents` | The router and generated contract read it from the query string; the JSON body was silently ignored |
+| 2026-11-28 | Standardize tool error codes to UPPER_SNAKE_CASE | Majority convention; codes reach the LLM prompt, while the frontend reads only `error.message` |
+| 2026-11-28 | Add optional `code` to the `ok:false` variant of `ToolResult` | Preserves the origin code without breaking existing tool producers |
+| 2026-11-28 | Reject tool results resolved after the deadline through the timeout path | A tool ignoring `AbortSignal` must never be reported as success |
+| 2026-11-28 | Commit this ODD document last for B3 | Explicitly authorized with the B3 plan |
 
 ## Next step
 
-B1 is complete: PR #136 was merged and `main` is at `048f152`. B2 is complete on
-`fix/rag-contract-gaps` (`a0ddda2`, `7298f8c`, `fbe84d0` and this documentation
-commit); no push or PR has been made. Push/PR remains a user decision. B3
-(`fix/agent-adapter-and-tool-errors`) is next, starting from the B2 boundary.
+B1 is complete: PR #136 was merged and `main` advanced to `048f152`. B2 is
+complete and MERGED via PR #137 as `3bca925` (`a0ddda2`, `7298f8c`, `fbe84d0`
+and the documentation commit). B3 is complete on
+`fix/agent-adapter-and-tool-errors` (`7b4364a`, `5d20cec`, `aee1fc3` and this
+documentation commit), with green focused and full checks. Push, PR and merge
+remain user decisions. B4 (`test/frontend-vitest-harness`) is next; start it
+from the B3 boundary after B3 is delivered.
