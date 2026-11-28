@@ -3,6 +3,7 @@ import { agentAskStream, uploadAndIngestFile } from "@/services/agentServices";
 import type { AgentQuestion } from "@/types/agent";
 import { showToastError } from "@/components/toast";
 import { useJobContext } from "@/contexts/JobContext";
+import { applyAssistantFailure } from "@/utils/assistantFailure";
 import {
   citationsFromDoneEvent,
   type DoneEventMetadata,
@@ -225,16 +226,7 @@ export function useChatStream({
               // this one, so only toast here when a message is already available.
               if (detail !== "Unknown error") showToastError(failureText);
               setMessages((prev) =>
-                prev.map((msg) =>
-                  msg.id === aiMessage.id
-                    ? {
-                        ...msg,
-                        content: failureText,
-                        isStreaming: false,
-                        agentStatus: undefined,
-                      }
-                    : msg,
-                ),
+                applyAssistantFailure(prev, aiMessage.id, failureText),
               );
               setIsLoading(false);
             }
@@ -335,16 +327,7 @@ export function useChatStream({
             console.error("Stream error:", failureText);
             showToastError(failureText);
             setMessages((prev) =>
-              prev.map((msg) =>
-                msg.id === aiMessage.id
-                  ? {
-                      ...msg,
-                      content: failureText,
-                      isStreaming: false,
-                      agentStatus: undefined,
-                    }
-                  : msg,
-              ),
+              applyAssistantFailure(prev, aiMessage.id, failureText),
             );
             setIsLoading(false);
           }
@@ -366,16 +349,7 @@ export function useChatStream({
           console.error(failureText);
           showToastError(failureText);
           setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === aiMessage.id
-                ? {
-                    ...msg,
-                    content: failureText,
-                    isStreaming: false,
-                    agentStatus: undefined,
-                  }
-                : msg,
-            ),
+            applyAssistantFailure(prev, aiMessage.id, failureText),
           );
           setIsLoading(false);
         },
