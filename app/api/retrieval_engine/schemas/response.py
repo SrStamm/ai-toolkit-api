@@ -1,7 +1,13 @@
 from typing import Literal
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..jobs.schemas import JobStatus
+
+class Citation(BaseModel):
+    source: str
+    chunk_index: int = Field(ge=0)
+    text: str
+
 
 class IngestJobResponse(BaseModel):
     status: Literal["queued"]

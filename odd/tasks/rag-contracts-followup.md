@@ -2,11 +2,13 @@
 
 ## Status
 
-IN PROGRESS — B1 MERGED to `main` as `a4e7c15` via PR #135; its CI fix is open in
-PR #136 with a passing `validate-contracts` check; B2–B4 pending. Written
-2026-11-28 from a read-only audit of `0117cb5`. The user explicitly authorized
-B1 implementation, push and PR, the CI fixes, the ruleset update and the merge
-of PR #135. This task document is tracked in PR #136.
+IN PROGRESS — B1 MERGED to `main` as `a4e7c15` via PR #135; its CI fix PR #136
+is also MERGED, leaving `main` at `048f152`. B2 is implemented on
+`fix/rag-contract-gaps` (`a0ddda2`, `7298f8c`, `fbe84d0` plus this documentation
+commit); B3–B4 pending. Written 2026-11-28 from a read-only audit of `0117cb5`.
+The user explicitly authorized B1 implementation, push and PR, the CI fixes,
+the ruleset update, both merges, B2 implementation and the final documentation
+commit. B2 has not been pushed or proposed as a PR.
 
 ## Objective
 
@@ -19,7 +21,8 @@ reviewable on its own branch.
 
 1. `mem_context` → `mem_search` for `odd/rag-contracts-followup/tasks` →
    `mem_get_observation` → read this file; reconcile before editing.
-2. Resolve effective TDD mode and RDD status before the first source write.
+2. RDD is off in this clone (local decision) and TDD is not configured; use
+   ordinary functional checks.
 3. Work the branches in order B1 → B2 → B3 → B4, one feature branch at a time.
 4. Verify with the checks listed per branch; commit work units only on the
    feature branch. Push and PR remain separate user decisions.
@@ -27,7 +30,7 @@ reviewable on its own branch.
 ## Why four branches
 
 Branches 1–4 of the original roadmap are merged (#124, #125, #126, #131–#134),
-as is B1 of this follow-up (#135).
+as is B1 of this follow-up (#135, with its CI fix in #136).
 The remaining work spans four unrelated areas and roughly 500–700 changed lines.
 One PR would mix reviewers, checks and rollback boundaries. More importantly,
 the CI guard (B1) should land before the fixes it is meant to watch.
@@ -45,7 +48,7 @@ The user chose: **four branches by concern**, in the order below.
 
 | Check | Result |
 | ----- | ------ |
-| `pytest` on five RAG test files | 86 passed (original audit); re-observed 77 passed with the five CI target files |
+| `pytest` on five RAG test files | 80 passed after B2 (77 before the three new schema tests) |
 | `vitest run` in `ts-agent` | 133 passed, 13 files |
 | `tsc --noEmit` in `rag-contracts` and `ts-agent` | clean |
 | `pnpm build` in `front-ai-toolkit` | clean, pre-existing chunk-size warning |
@@ -98,30 +101,48 @@ commit `2ed8a8e` removes that input. The second rerun (`46171171063`) failed at
 checkout has no exported type declarations. Reproduced locally by moving `dist`
 aside; commit `8bb5be2` adds a `pnpm --filter @ai-toolkit/rag-contracts build`
 step after contract generation and before the typechecks. Final run
-`46171883093` passed all 16 steps in 2m55s; PR #136 (`type:bug`) is open,
-`CLEAN`, and not merged. The `main-protected` ruleset now requires
-`validate-contracts` with strict policy, requires a PR, and has no bypass actors.
+`46171883093` passed all 16 steps in 2m55s; PR #136 (`type:bug`) was merged,
+and `main` now points at its merge commit `048f152`. The `main-protected`
+ruleset requires `validate-contracts` with strict policy, requires a PR, and
+has no bypass actors.
 
 ## B2 — `fix/rag-contract-gaps`
 
 **Goal.** Finish the public contract details that branch 1 of the roadmap left
 partial.
 
-- [ ] B2-1 Make `SearchRequest.top_k` optional with an explicit default while
+- [x] B2-1 Make `SearchRequest.top_k` optional with an explicit default while
       keeping `ge=1, le=20` (`app/api/retrieval_engine/schemas/request.py:22`).
-      **Default value is a product decision — ask the user before coding.**
-- [ ] B2-2 Move `Citation` out of `app/api/retrieval_engine/schemas/query.py:16-19`
-      into the public response module; keep a re-export so the three current
-      importers (`query_service.py:14`, `rag_service.py:16`,
-      `llamaindex_adapter/router.py:9`) keep working.
-- [ ] B2-3 Refresh `docs/design/rag-contracts/001-endpoint-audit.md:77-94`: it
-      still claims no URL canonicalization, no PDF hash, no `responses=` and no
-      tests, all of which are now present in code.
-- [ ] B2-4 Add a Python test for `top_k` omission/default.
-- [ ] B2-5 Regenerate `openapi.json` and `api.ts`, then confirm an empty diff.
+      Confirmed default: 5. Commit `a0ddda2`. Observed: omission yields 5,
+      `top_k=1` is accepted, `top_k=21` raises `ValidationError`.
+- [x] B2-2 Move `Citation` out of `app/api/retrieval_engine/schemas/query.py`
+      into the public response module; keep a re-export so the three real
+      importers keep working: `query_service.py:14-19`,
+      `llamaindex_adapter/orchestrator.py:12`, `tests/test_rag_schemas.py:7`.
+      Commit `7298f8c`. Observed: legacy and canonical imports resolve to the
+      same class and all 80 RAG tests pass; `/rag/search` still returns
+      `string[]`.
+- [x] B2-3 Refresh `docs/design/rag-contracts/001-endpoint-audit.md:77-94`: CI
+      guard, URL canonicalization/PDF hash, `responses=` and RAG tests were all
+      verified in current code before the edit. Done in this final documentation
+      commit (force-added because `docs/` is gitignored).
+- [x] B2-4 Add Python tests for `top_k` omission/default and bounds 1/21.
+      Commit `a0ddda2`; observed 80 passed (77 baseline plus three tests).
+- [x] B2-5 Regenerate `openapi.json` and `api.ts`, then confirm an empty diff.
+      Commit `a0ddda2`; observed `top_k` removed from `required`, `"default": 5`
+      added, `top_k?: number` generated, and `pnpm check:contracts` exit 0 with
+      both artifacts unchanged after the commit.
 
 **Acceptance.** New default covered by test; generated artifacts regenerated in
 the same work unit; no consumer behavior change beyond the new default.
+
+**Progress (2026-11-28).** Work unit `fbe84d0` removed the duplicated
+`DEFAULT_TOP_K` from `ts-agent/src/adapters/rag-contracts.ts` and now omits
+`top_k` from the wire body when `topK` is absent. The internal
+`QueryService.get_context(top_k=5)` default is unchanged: it is a service-level
+default used by tests, not an HTTP contract default. Observed: 133 ts-agent
+tests in 13 files, contract boundary clean, all four typecheck targets clean,
+and the frontend build succeeded with its pre-existing chunk-size warning.
 
 ## B3 — `fix/agent-adapter-and-tool-errors`
 
@@ -174,17 +195,15 @@ endpoint becomes part of the public contract.
 
 ## Constraints and scope
 
-- Keep the pre-existing uncommitted user changes untouched: `.gitignore`,
+- Keep the pre-existing uncommitted user changes untouched:
       `tests/test_circuit_breaker.py`, `tests/test_structured_output.py`.
-- Technical artifacts in English; conversation in Spanish.
-- `odd/` is gitignored; this file and its Engram mirror are local planning
-      artifacts, not part of any feature branch commit.
+- Technical artifacts in English.
+- This ODD task document is tracked and is committed last, as explicitly
+      authorized; other untracked `odd/tasks/*.md` files remain untouched.
 - Work-unit commits on the feature branch only; no push or PR without explicit
       authorization.
-- Resolve RDD mode from `gentle-ai review mode status` when each branch starts;
-      do not enable it on the user's behalf.
-- Resolve effective TDD from project/session configuration; do not infer it
-      from the presence of test frameworks.
+- RDD is off in this clone (local decision) and TDD is not configured; use
+      ordinary functional checks.
 
 ## Decisions log
 
@@ -199,12 +218,15 @@ endpoint becomes part of the public contract.
 | 2026-11-28 | Drop explicit pnpm `version` from the setup step | `pnpm/action-setup@v4` errors when both the action input and `packageManager` declare a version |
 | 2026-11-28 | CI enforcement is mandatory on `main` | Ruleset `main-protected` now has `required_status_checks` for `validate-contracts` (strict), `pull_request`, `deletion` and `non_fast_forward`; bypass actors removed |
 | 2026-11-28 | Build `rag-contracts` in CI before typechecks | `dist/` is gitignored and `package.json` exports point at it; a fresh checkout cannot resolve `@ai-toolkit/rag-contracts` without a build |
+| 2026-11-28 | `SearchRequest.top_k` defaults to 5 in the Python schema | User confirmed; Pydantic cannot mark a field both required and defaulted, and the backend becomes the single source of truth |
+| 2026-11-28 | Remove `DEFAULT_TOP_K` from the ts-agent adapter | The backend default is authoritative; the adapter omits `top_k` via a conditional spread when `topK` is absent |
+| 2026-11-28 | Keep `QueryService.get_context(top_k=5)` | Internal service default used by roughly ten tests, not an HTTP contract default |
+| 2026-11-28 | Generate defaulted properties as optional with `--default-non-nullable=false` | openapi-typescript 7.13.0 otherwise emits `top_k: number` even though `top_k` is absent from OpenAPI `required`; regeneration must stay deterministic |
+| 2026-11-28 | Commit this ODD document last | Explicitly authorized after all implementation work units |
 
 ## Next step
 
-PR #136 is open with `8a26de8`, `2ed8a8e` and `8bb5be2`; `validate-contracts`
-passes on run `46171883093` and the PR is `CLEAN`. Merge remains a user decision.
-Once merged, the reviewed boundary becomes `8bb5be2`. B2 must then start from
-that boundary and needs one product decision before coding: the explicit default
-for `SearchRequest.top_k` (T2 equivalent, currently `ge=1, le=20`). Ask the user
-before writing B2 code.
+B1 is complete: PR #136 was merged and `main` is at `048f152`. B2 is complete on
+`fix/rag-contract-gaps` (`a0ddda2`, `7298f8c`, `fbe84d0` and this documentation
+commit); no push or PR has been made. Push/PR remains a user decision. B3
+(`fix/agent-adapter-and-tool-errors`) is next, starting from the B2 boundary.

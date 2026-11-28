@@ -28,8 +28,6 @@ import type {
 
 type WireSourceMetadata = WireListDocumentsResponse["metadata"]["documents"][number];
 
-const DEFAULT_TOP_K = 5;
-
 export const RAG_PATHS = {
   search: "/rag/search",
   documents: "/rag/documents",
@@ -49,7 +47,7 @@ export function toWireSearch(query: string, opts: SearchOptions): WireSearchRequ
     query,
     domain: opts.domain,
     topic: opts.topic ?? null,
-    top_k: opts.topK ?? DEFAULT_TOP_K,
+    ...(opts.topK === undefined ? {} : { top_k: opts.topK }),
   };
 }
 

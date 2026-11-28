@@ -17,7 +17,7 @@
     }
   },
   "scripts": {
-    "generate": "openapi-typescript ../../openapi.json -o src/generated/api.ts",
+    "generate": "openapi-typescript ../../openapi.json -o src/generated/api.ts --default-non-nullable=false",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
