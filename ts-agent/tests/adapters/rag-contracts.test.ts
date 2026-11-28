@@ -28,12 +28,13 @@ describe("rag-contracts adapter", () => {
     ]);
   });
 
-  it("toWireSearch applies wire defaults", () => {
-    expect(toWireSearch("q", { domain: "d" })).toEqual({
+  it("toWireSearch omits top_k when topK is absent and keeps an explicit value", () => {
+    const withoutTopK = toWireSearch("q", { domain: "d" });
+    expect(withoutTopK).not.toHaveProperty("top_k");
+    expect(withoutTopK).toEqual({
       query: "q",
       domain: "d",
       topic: null,
-      top_k: 5,
     });
     expect(toWireSearch("q", { domain: "d", topic: "t", topK: 7 })).toEqual({
       query: "q",

@@ -43,7 +43,7 @@ describe("rag-client", () => {
     expect(result).toEqual(payload);
   });
 
-  it("search without topic/topK uses topic:null and top_k:5", async () => {
+  it("search without topic/topK sends topic:null and omits top_k", async () => {
     const { httpClient } = await import("../../src/lib/rag-client.js");
     fetchMock.mockResolvedValue({
       ok: true,
@@ -58,7 +58,6 @@ describe("rag-client", () => {
       query: "q",
       domain: "d",
       topic: null,
-      top_k: 5,
     });
   });
 
