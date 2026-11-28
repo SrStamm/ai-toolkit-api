@@ -24,6 +24,11 @@ from app.infrastructure.storage.interfaces import FilterContext, VectorStoreInte
 from app.infrastructure.storage.hybrid_ai import HybridEmbeddingService
 from app.application.llm.client import LLMClient
 
+# Candidate retrieval is independent of the number of chunks a caller receives.
+CANDIDATE_LIMIT = 20
+# ask() and chat_stream() keep their own prompt budget, regardless of public top_k.
+ASK_CONTEXT_LIMIT = 5
+
 
 class QueryService:
     """
@@ -59,7 +64,9 @@ class QueryService:
 
         # Search
         start_search = time.perf_counter()
-        result = self.vector_store.query(vector_query, limit=20, filter_context=context)
+        result = self.vector_store.query(
+            vector_query, limit=CANDIDATE_LIMIT, filter_context=context
+        )
         duration = time.perf_counter() - start_search
 
         # Log metrics
@@ -130,7 +137,10 @@ class QueryService:
         if not query_result:
             return "", []
 
-        rerank_result = self.reranker.rerank(query, query_result)[:top_k]
+        # Rerank every candidate first, then apply the public top_k.
+        rerank_result = self.reranker.rerank(
+            query, query_result, limit=CANDIDATE_LIMIT
+        )[:top_k]
         return self._build_context(rerank_result), self._build_source_names(
             rerank_result
         )
@@ -171,7 +181,9 @@ class QueryService:
             )
 
         # Rerank
-        rerank_result = self.reranker.rerank(user_question, query_result)
+        rerank_result = self.reranker.rerank(
+            user_question, query_result, limit=ASK_CONTEXT_LIMIT
+        )
         self.logger.info("chunks_reranked", quantity=len(rerank_result))
 
         # Build context
@@ -233,7 +245,9 @@ class QueryService:
             return
 
         # Rerank
-        rerank_result = self.reranker.rerank(user_question, query_result)
+        rerank_result = self.reranker.rerank(
+            user_question, query_result, limit=ASK_CONTEXT_LIMIT
+        )
         self.logger.info("chunks_reranked", quantity=len(rerank_result))
 
         # Build context
