@@ -70,7 +70,7 @@ graph TD
 
 | Group | Stack |
 | --- | --- |
-| **Backend** | Python 3.12+, FastAPI, Uvicorn, Pydantic Settings, Celery, structlog, Qdrant client, LlamaIndex, sentence-transformers, pdfplumber, BeautifulSoup4, prometheus-client, PyYAML |
+| **Backend** | Python 3.12+, FastAPI, Uvicorn, Pydantic Settings, Celery, structlog, Qdrant client, sentence-transformers, pdfplumber, BeautifulSoup4, prometheus-client, PyYAML |
 | **Agent** | Node.js, Express 5, TypeScript, Zod (input validation), ioredis (session memory), SSE streaming, `providers.yaml` configuration, Vitest |
 | **Frontend** | React 19, Vite 7, Tailwind CSS 4, Radix UI, react-markdown + remark-gfm (tables), lucide-react, pnpm |
 | **Infrastructure** | Docker Compose, Redis Stack (broker + state), Qdrant (vectors), nginx (frontend serving), Ollama (optional local LLM, ROCm profile) |
