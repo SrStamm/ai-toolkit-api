@@ -717,13 +717,13 @@
             "type": "integer",
             "maximum": 20.0,
             "minimum": 1.0,
-            "title": "Top K"
+            "title": "Top K",
+            "default": 5
           }
         },
         "type": "object",
         "required": [
-          "query",
-          "top_k"
+          "query"
         ],
         "title": "SearchRequest"
       },

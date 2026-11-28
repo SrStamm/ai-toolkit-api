@@ -19,7 +19,7 @@ class SearchRequest(BaseModel):
     query: str = Field(min_length=5, max_length=1000)
     domain: str | None = Field(None, max_length=50)
     topic: str | None = Field(None, max_length=50)
-    top_k: int = Field(ge=1, le=20)
+    top_k: int = Field(5, ge=1, le=20)
 
     @field_validator("domain", "topic")
     @classmethod

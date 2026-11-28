@@ -169,7 +169,7 @@ export interface components {
              * Retryable
              * @default false
              */
-            retryable: boolean;
+            retryable?: boolean;
         };
         /** IngestJobResponse */
         IngestJobResponse: {
@@ -189,12 +189,12 @@ export interface components {
              * Domain
              * @default general
              */
-            domain: string;
+            domain?: string;
             /**
              * Topic
              * @default unknown
              */
-            topic: string;
+            topic?: string;
             /** Replaces Source */
             replaces_source?: string | null;
         };
@@ -241,8 +241,11 @@ export interface components {
             domain?: string | null;
             /** Topic */
             topic?: string | null;
-            /** Top K */
-            top_k: number;
+            /**
+             * Top K
+             * @default 5
+             */
+            top_k?: number;
         };
         /** SearchResponse */
         SearchResponse: {

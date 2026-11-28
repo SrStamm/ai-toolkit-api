@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from app.api.retrieval_engine.jobs.schemas import JobStatus
 from app.api.retrieval_engine.schemas.query import Citation, Metadata, QueryRequest
-from app.api.retrieval_engine.schemas.request import IngestRequest
+from app.api.retrieval_engine.schemas.request import IngestRequest, SearchRequest
 from app.api.retrieval_engine.schemas.response import (
     DeleteDocumentResponse,
     ErrorResponse,
@@ -128,3 +128,20 @@ def test_source_metadata_display_name_is_optional() -> None:
     )
 
     assert metadata.display_name is None
+
+
+def test_search_request_defaults_top_k_to_five() -> None:
+    request = SearchRequest(query="valid query")
+
+    assert request.top_k == 5
+
+
+def test_search_request_accepts_minimum_top_k() -> None:
+    request = SearchRequest(query="valid query", top_k=1)
+
+    assert request.top_k == 1
+
+
+def test_search_request_rejects_top_k_above_twenty() -> None:
+    with pytest.raises(ValidationError):
+        SearchRequest(query="valid query", top_k=21)
