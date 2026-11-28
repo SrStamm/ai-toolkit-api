@@ -11,8 +11,8 @@ Written 2026-11-28 from a read-only audit of `0117cb5`. The user explicitly
 authorized B1 implementation, push and PR, the CI fixes, the ruleset update,
 both merges, B2 implementation, its final documentation commit, push/PR and the
 B2 merge, B3 implementation, its work-unit commits, push and PR #138, and B4
-implementation with its work-unit commits and this documentation commit. B4 has
-not been pushed or proposed as a PR.
+implementation, its work-unit commits, this documentation commit, push and PR
+#139. B4 has not been merged.
 
 ## Objective
 
@@ -228,7 +228,8 @@ warning, `check-contract-boundary.mjs` clean, `pnpm check:contracts` exit 0
 with both generated artifacts unchanged, and the workflow parsed with 17 steps
 in order (`Test ts-agent` → `Test front-ai-toolkit` → `Build front-ai-toolkit`).
 An independent verifier had no shell in its runtime, so the parent re-ran the
-full gate; no source defect was found. No push or PR was made.
+full gate; no source defect was found. Pushed as `test/frontend-vitest-harness`
+and proposed as PR #139 with the `type:chore` label; merge was not performed.
 
 ## Explicitly deferred — not a bug
 
@@ -285,6 +286,7 @@ endpoint becomes part of the public contract.
 | 2026-11-28 | Node-only Vitest environment without jsdom | Only adapters and services are tested; no component rendering is involved |
 | 2026-11-28 | Add `toOriginBaseUrl` coverage in `71c744e` | Independent verification found the exported normalization untested |
 | 2026-11-28 | Commit this ODD document last for B4 | Explicitly authorized with the B4 plan |
+| 2026-11-28 | Push B4 and open PR #139 with `type:chore` | User explicitly authorized push and PR; merge is a separate decision |
 
 ## Next step
 
@@ -296,5 +298,5 @@ and this documentation commit), with green focused and full checks. It was
 pushed as PR #138 with the `type:bug` label and MERGED as `a032f08`. B4 is
 complete on `test/frontend-vitest-harness` (`104e395`, `8c59639`, `1cf9233`,
 `71c744e` and this documentation commit), with green focused and full checks.
-Push and PR remain user decisions. All four branches are implemented; only B4
-delivery is pending.
+It was pushed and proposed as PR #139 with the `type:chore` label; merge remains
+a user decision. All four branches are implemented; only the B4 merge is pending.
