@@ -34,6 +34,25 @@ def test_query_request_normalizes_filters(
     assert getattr(request, field) == expected
 
 
+@pytest.mark.parametrize(
+    ("field", "value", "expected"),
+    [
+        ("domain", "  Python  ", "python"),
+        ("topic", " Machine Learning ", "machine learning"),
+        ("domain", None, None),
+        ("topic", "", ""),
+    ],
+)
+def test_search_and_query_requests_normalize_filters_equally(
+    field: str, value: str | None, expected: str | None
+) -> None:
+    search_request = SearchRequest(query="valid query", **{field: value})
+    query_request = QueryRequest(text="valid text", **{field: value})
+
+    assert getattr(search_request, field) == expected
+    assert getattr(query_request, field) == expected
+
+
 def test_query_request_rejects_short_text() -> None:
     with pytest.raises(ValidationError):
         QueryRequest(text="abc")
