@@ -478,6 +478,66 @@ describe("runtime", () => {
       expect(toolDoneEvents(events)[0].data.status).toBe("error");
     });
 
+    it("rejects a late tool result when the tool ignores the abort signal", async () => {
+      const execute = vi.fn(
+        (_input: unknown, _deps: unknown, signal?: AbortSignal) =>
+          new Promise<ToolResult>((resolve) => {
+            signal?.addEventListener("abort", () => {
+              void Promise.resolve().then(() =>
+                resolve({
+                  ok: true,
+                  complete: true,
+                  output: "too late",
+                  metadata: {},
+                }),
+              );
+            });
+          }),
+      );
+      await registerTestTool("__te_late", execute as Tool["execute"]);
+      const RuntimeClass = await loadRuntime();
+      const rt = new RuntimeClass(fakeLlm, fakeMemory, {
+        ...baseConfig,
+        stepTimeoutMs: 10,
+        maxRetries: 0,
+      });
+      fakeLlm.chat
+        .mockResolvedValueOnce(callToolReply("__te_late"))
+        .mockResolvedValueOnce(finalAnswerReply())
+        .mockResolvedValueOnce(llmReply("unavailable"));
+
+      const events = await collectToolEvents(rt);
+
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(toolErrorFrom(events).code).toBe("TIMEOUT");
+      expect(toolDoneEvents(events)[0].data.status).toBe("error");
+      expect(events.some((e) => e.event === "llm_token" && e.data.token === "too late")).toBe(false);
+    });
+
+    it("accepts a tool result that arrives before the deadline", async () => {
+      const execute = vi.fn().mockResolvedValue({
+        ok: true,
+        complete: true,
+        output: "on time",
+        metadata: {},
+      });
+      await registerTestTool("__te_ontime", execute as Tool["execute"]);
+      const RuntimeClass = await loadRuntime();
+      const rt = new RuntimeClass(fakeLlm, fakeMemory, {
+        ...baseConfig,
+        stepTimeoutMs: 1_000,
+        maxRetries: 0,
+      });
+      fakeLlm.chat.mockResolvedValueOnce(callToolReply("__te_ontime"));
+
+      const events = await collectToolEvents(rt);
+
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(events.some((e) => e.event === "tool_error")).toBe(false);
+      expect(toolDoneEvents(events)[0].data.status).toBe("success");
+      expect(events.some((e) => e.event === "llm_token" && e.data.token === "on time")).toBe(true);
+    });
+
     it("does not retry a non-retryable HTTP error", async () => {
       const { HttpToolError } = await import("../../src/types/tool-error.js");
       const execute = vi

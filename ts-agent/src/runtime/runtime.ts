@@ -491,6 +491,13 @@ export class Runtime {
           controller.signal,
         );
 
+        // A tool may ignore the signal and resolve after the deadline.
+        if (timedOut) {
+          throw new Error(
+            `Tool '${decision.tool_name}' timed out after ${this.config.stepTimeoutMs}ms`,
+          );
+        }
+
         if (!isToolResult(value)) {
           return {
             success: false,
