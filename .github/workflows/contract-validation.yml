@@ -8,11 +8,14 @@ on:
 jobs:
   validate-contracts:
     runs-on: ubuntu-latest
-    env:
-      PROMETHEUS_MULTIPROC_DIR: ${{ runner.temp }}/prom
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Configure Prometheus multiprocess dir
+        run: |
+          echo "PROMETHEUS_MULTIPROC_DIR=$RUNNER_TEMP/prom" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/prom"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -23,8 +26,6 @@ jobs:
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 11.17.0
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -34,7 +35,6 @@ jobs:
 
       - name: Install Python dependencies
         run: |
-          mkdir -p "$PROMETHEUS_MULTIPROC_DIR"
           python -m venv app/.venv
           app/.venv/bin/python -m pip install -r app/requirements.txt
 
@@ -43,6 +43,9 @@ jobs:
 
       - name: Check generated contracts are in sync
         run: pnpm check:contracts
+
+      - name: Build rag-contracts
+        run: pnpm --filter @ai-toolkit/rag-contracts build
 
       - name: Check contract import boundary
         run: pnpm check:contract-boundary
