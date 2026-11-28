@@ -8,11 +8,14 @@ on:
 jobs:
   validate-contracts:
     runs-on: ubuntu-latest
-    env:
-      PROMETHEUS_MULTIPROC_DIR: ${{ runner.temp }}/prom
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Configure Prometheus multiprocess dir
+        run: |
+          echo "PROMETHEUS_MULTIPROC_DIR=$RUNNER_TEMP/prom" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/prom"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -34,7 +37,6 @@ jobs:
 
       - name: Install Python dependencies
         run: |
-          mkdir -p "$PROMETHEUS_MULTIPROC_DIR"
           python -m venv app/.venv
           app/.venv/bin/python -m pip install -r app/requirements.txt
 
