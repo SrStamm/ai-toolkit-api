@@ -560,13 +560,13 @@ describe("runtime", () => {
       const error = toolErrorFrom(events);
 
       expect(execute).toHaveBeenCalledTimes(1);
-      expect(error.code).toBe("bad_request");
+      expect(error.code).toBe("BAD_REQUEST");
       expect(error.retryable).toBe(false);
       expect(error.message).toBe("bad request");
       expect(toolDoneEvents(events)[0].data.status).toBe("error");
     });
 
-    it("retries a retryable HTTP error once and keeps the http_error code", async () => {
+    it("retries a retryable HTTP error once and keeps the HTTP_5XX code", async () => {
       const { HttpToolError } = await import("../../src/types/tool-error.js");
       const execute = vi
         .fn()
@@ -588,7 +588,7 @@ describe("runtime", () => {
       const error = toolErrorFrom(events);
 
       expect(execute).toHaveBeenCalledTimes(2);
-      expect(error.code).toBe("http_error");
+      expect(error.code).toBe("HTTP_5XX");
       expect(error.retryable).toBe(true);
       expect(toolDoneEvents(events)[0].data.status).toBe("error");
     });
@@ -617,6 +617,34 @@ describe("runtime", () => {
       expect(toolDoneEvents(events)[0].data.status).toBe("error");
     });
 
+    it("preserves the origin code of a structured tool failure", async () => {
+      const execute = vi.fn().mockResolvedValue({
+        ok: false,
+        code: ToolErrorCodes.NOT_FOUND,
+        error: "document not found",
+        retryable: false,
+      });
+      await registerTestTool("__te_origin_code", execute as Tool["execute"]);
+      const RuntimeClass = await loadRuntime();
+      const rt = new RuntimeClass(fakeLlm, fakeMemory, {
+        ...baseConfig,
+        maxRetries: 1,
+      });
+      fakeLlm.chat
+        .mockResolvedValueOnce(callToolReply("__te_origin_code"))
+        .mockResolvedValueOnce(finalAnswerReply())
+        .mockResolvedValueOnce(llmReply("unavailable"));
+
+      const events = await collectToolEvents(rt);
+      const error = toolErrorFrom(events);
+
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(error.code).toBe("NOT_FOUND");
+      expect(error.retryable).toBe(false);
+      expect(error.message).toBe("document not found");
+      expect(toolDoneEvents(events)[0].data.status).toBe("error");
+    });
+
     it("adds the structured error to the next routing prompt and guardrails a same-tool retry", async () => {
       const { HttpToolError } = await import("../../src/types/tool-error.js");
       const execute = vi
@@ -639,7 +667,7 @@ describe("runtime", () => {
       const decisionCalls = JSON.stringify(fakeLlm.chat.mock.calls[1]);
 
       expect(decisionCalls).toContain("Last tool error:");
-      expect(decisionCalls).toContain("bad_request");
+      expect(decisionCalls).toContain("BAD_REQUEST");
       expect(decisionCalls).toContain("not retryable");
       expect(decisionCalls).toContain("invalid input");
       const decisions = events.filter((e) => e.event === "agent_decision");

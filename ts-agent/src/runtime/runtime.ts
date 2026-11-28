@@ -523,12 +523,10 @@ export class Runtime {
         });
 
         if (!value.ok) {
-          lastError = toToolError(
-            decision.tool_name,
-            new Error(value.error),
-            false,
-            { retryable: value.retryable },
-          );
+          lastError = toToolError(decision.tool_name, value.error, false, {
+            code: value.code,
+            retryable: value.retryable,
+          });
         } else {
           return { success: true, data: value };
         }
