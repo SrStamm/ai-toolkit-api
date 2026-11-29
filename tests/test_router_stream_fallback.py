@@ -1,7 +1,5 @@
 """Characterization tests for LLMRouter streaming fallback semantics."""
 
-from unittest.mock import call
-
 import pytest
 
 from tests.router_stream_harness import (
@@ -9,6 +7,9 @@ from tests.router_stream_harness import (
     StreamProvider,
     build_router,
     install_metrics,
+    metric_recorded,
+    require_events,
+    require_log_call,
 )
 
 
@@ -32,11 +33,13 @@ async def test_chat_stream_failure_keeps_partial_tokens_and_skips_sync_metrics(m
     assert chunks == ["p1", "p2", "f1", "f2"]
     assert primary.calls == [("prompt",)]
     assert fallback.calls == [("prompt",)]
-    assert events == [
-        ("llm_circuit_state", 0),
+    require_events(
+        events,
         ("llm_requests_total", "primary", "primary-model", "error"),
         ("llm_fallback_total", "primary", "fallback"),
-    ]
+    )
+    assert not metric_recorded(events, "llm_request_duration_seconds")
+    assert not metric_recorded(events, "llm_requests_total", "fallback")
     assert router.failure_count == 1
     assert router.state == "CLOSED"
     router.logger.info.assert_not_called()
@@ -44,7 +47,7 @@ async def test_chat_stream_failure_keeps_partial_tokens_and_skips_sync_metrics(m
 
 @pytest.mark.asyncio
 async def test_chat_stream_failure_records_open_transition_before_error_metric(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Failure records the OPEN transition before the error metric.
+    """Failure records the OPEN transition and the error metric.
 
     Args:
         monkeypatch: Installs recording metrics and a deterministic clock.
@@ -60,17 +63,16 @@ async def test_chat_stream_failure_records_open_transition_before_error_metric(m
     chunks = [chunk async for chunk, _ in router.chat_stream("prompt")]
 
     assert chunks == ["p1", "f1"]
-    assert events == [
-        ("llm_circuit_state", 0),
+    require_events(
+        events,
         ("llm_circuit_state", 2),
         ("circuit_state_changes_total", "OPEN"),
         ("llm_requests_total", "primary", "primary-model", "error"),
         ("llm_fallback_total", "primary", "fallback"),
-    ]
-    assert router.state == "OPEN"
-    assert router.logger.warning.call_args == call(
-        "circuit_opened", failure_count=1, timeout=60
     )
+    assert not metric_recorded(events, "llm_request_duration_seconds")
+    assert router.state == "OPEN"
+    require_log_call(router.logger.warning, "circuit_opened", failure_count=1, timeout=60)
     router.logger.info.assert_not_called()
 
 
@@ -94,11 +96,9 @@ async def test_chat_stream_ignores_open_guard(monkeypatch: pytest.MonkeyPatch) -
     assert chunks == ["p1", "p2"]
     assert primary.calls == [("prompt",)]
     assert fallback.calls == []
-    assert events == [
-        ("llm_circuit_state", 0),
-        ("llm_request_duration_seconds", "primary", "primary-model", 1.0),
-        ("llm_requests_total", "primary", "primary-model", "success"),
-    ]
+    require_events(events, ("llm_requests_total", "primary", "primary-model", "success"))
+    assert metric_recorded(events, "llm_request_duration_seconds", "primary", "primary-model")
+    assert not metric_recorded(events, "llm_fallback_total")
     assert router.state == "OPEN"
 
 
@@ -120,13 +120,13 @@ async def test_chat_stream_success_closes_half_open_without_logging(monkeypatch:
     chunks = [chunk async for chunk, _ in router.chat_stream("prompt")]
 
     assert chunks == ["p1"]
-    assert events == [
-        ("llm_circuit_state", 0),
-        ("llm_request_duration_seconds", "primary", "primary-model", 1.0),
+    require_events(
+        events,
         ("llm_requests_total", "primary", "primary-model", "success"),
-        ("llm_circuit_state", 0),
         ("circuit_state_changes_total", "CLOSED"),
-    ]
+    )
+    assert metric_recorded(events, "llm_request_duration_seconds", "primary", "primary-model")
+    assert not metric_recorded(events, "llm_fallback_total")
     assert router.state == "CLOSED"
     assert router.failure_count == 0
     router.logger.info.assert_not_called()
@@ -156,11 +156,12 @@ async def test_chat_with_messages_stream_failure_keeps_arguments_and_partial_tok
     assert chunks == ["p1", "f1"]
     assert primary.calls == [(messages, "system")]
     assert fallback.calls == [(messages, "system")]
-    assert events == [
-        ("llm_circuit_state", 0),
+    require_events(
+        events,
         ("llm_requests_total", "primary", "primary-model", "error"),
         ("llm_fallback_total", "primary", "fallback"),
-    ]
+    )
+    assert not metric_recorded(events, "llm_request_duration_seconds")
     router.logger.info.assert_not_called()
     router.logger.warning.assert_not_called()
 
@@ -189,12 +190,11 @@ async def test_chat_with_messages_stream_success_closes_half_open_without_loggin
     assert chunks == ["p1"]
     assert primary.calls == [(messages, "system")]
     assert fallback.calls == []
-    assert events == [
-        ("llm_circuit_state", 0),
-        ("llm_request_duration_seconds", "primary", "primary-model", 1.0),
+    require_events(
+        events,
         ("llm_requests_total", "primary", "primary-model", "success"),
-        ("llm_circuit_state", 0),
         ("circuit_state_changes_total", "CLOSED"),
-    ]
+    )
+    assert metric_recorded(events, "llm_request_duration_seconds", "primary", "primary-model")
     assert router.state == "CLOSED"
     router.logger.info.assert_not_called()

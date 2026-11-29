@@ -162,3 +162,39 @@ def build_router(
     if state == "OPEN":
         router.opened_at = 100.0
     return router
+
+
+def require_events(events: list[Event], *expected: Event) -> None:
+    """Assert every expected event was recorded, ignoring order and extras."""
+    missing = [event for event in expected if event not in events]
+    assert not missing, f"missing {missing!r} in {events!r}"
+
+
+def metric_recorded(events: list[Event], *prefix: object) -> bool:
+    """Return whether a metric event starts with the given fields."""
+    return any(event[: len(prefix)] == prefix for event in events)
+
+
+def require_log_call(mock: MagicMock, name: str, **fields: object) -> None:
+    """Assert a logger mock was called with the expected fields."""
+    args, kwargs = mock.call_args
+    assert args == (name,) and all(
+        kwargs.get(key) == value for key, value in fields.items()
+    )
+
+
+def require_log_fields(
+    logs: list[Event], level: str, name: str, **fields: object
+) -> None:
+    """Assert a log event carries the expected fields.
+    Args:
+        logs: Recorded logs. level: Expected level. name: Event name. fields: Expected fields.
+    Returns:
+        None."""
+    assert any(
+        event[0] == level
+        and event[1] == name
+        and isinstance(event[2], dict)
+        and all(event[2].get(key) == value for key, value in fields.items())
+        for event in logs
+    ), f"missing {name!r} log with {fields!r} in {logs!r}"

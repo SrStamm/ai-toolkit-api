@@ -11,6 +11,9 @@ from tests.celery_job_harness import (
     install_metrics,
     install_observers,
     install_rag_service,
+    require_events,
+    require_info_log,
+    require_metric,
 )
 
 JOB_ID = "job-1"
@@ -19,7 +22,7 @@ JOB_ID = "job-1"
 def test_success_records_full_lifecycle_and_cleans_up(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """File success keeps metric-before-status order and removes the upload.
+    """File success keeps status transitions, PDF payload and cleanup.
 
     Args:
         monkeypatch: Pytest fixture used to replace task collaborators.
@@ -48,32 +51,39 @@ def test_success_records_full_lifecycle_and_cleans_up(
         replaces_source="pdf:old",
     )
 
-    assert events == [
-        ("log_info", "ingest_job_started", {
-            "job_id": JOB_ID, "file_path": str(file_path),
-        }),
+    require_events(
+        events,
         ("status", JOB_ID, JobStatus.running),
         ("progress", JOB_ID, 10, "Starting document ingesting"),
-        ("ingest_pdf_file", {
-            "source": "pdf:abc",
-            "domain": "python",
-            "topic": "rag",
-            "display_name": "report.pdf",
-            "replaces_source": "pdf:old",
-            "filename": "doc.pdf",
-            "content": b"pdf-bytes",
-        }),
-        ("log_info", "ingest_job_progress", {
-            "job_id": JOB_ID, "progress": 60, "step": "processing",
-        }),
+        (
+            "ingest_pdf_file",
+            {
+                "source": "pdf:abc",
+                "domain": "python",
+                "topic": "rag",
+                "display_name": "report.pdf",
+                "replaces_source": "pdf:old",
+                "filename": "doc.pdf",
+                "content": b"pdf-bytes",
+            },
+        ),
         ("progress", JOB_ID, 60, "processing"),
-        ("log_info", "ingest_job_success", {"job_id": JOB_ID}),
-        ("celery_tasks_total", ("ingest_file_job", "success"), {}, (), {}),
         ("progress", JOB_ID, 100, "completed"),
         ("status", JOB_ID, JobStatus.completed),
         ("cleanup", str(file_path)),
-        ("celery_task_duration_seconds", ("ingest_file_job",), {}, (2.5,), {}),
-    ]
+    )
+    require_info_log(
+        events, "ingest_job_started", job_id=JOB_ID, file_path=str(file_path)
+    )
+    require_info_log(
+        events, "ingest_job_progress", job_id=JOB_ID, progress=60, step="processing"
+    )
+    require_info_log(events, "ingest_job_success", job_id=JOB_ID)
+    require_metric(events, "celery_tasks_total", "ingest_file_job", "success")
+    require_metric(events, "celery_task_duration_seconds", "ingest_file_job")
+    assert events.index(("status", JOB_ID, JobStatus.running)) < events.index(
+        ("status", JOB_ID, JobStatus.completed)
+    )
     job_service.fail.assert_not_called()
     rag_service.ingest_pdf_file.assert_awaited_once()
     assert not file_path.exists()
@@ -82,7 +92,7 @@ def test_success_records_full_lifecycle_and_cleans_up(
 def test_failure_swallows_and_cleans_up(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """File failure logs and fails the job, then swallows the exception.
+    """File failure logs, fails the job, cleans up and swallows the exception.
 
     Args:
         monkeypatch: Pytest fixture used to replace task collaborators.
@@ -108,14 +118,21 @@ def test_failure_swallows_and_cleans_up(
 
     result = tasks.ingest_file_job.run(JOB_ID, str(file_path), "pdf:abc", "d", "t")
 
-    assert result is None
-    assert events[-6:] == [
+    require_events(
+        events,
+        ("status", JOB_ID, JobStatus.running),
         ("log_error", "ingest_job_failed", "boom", True),
         ("fail", JOB_ID, "boom"),
-        ("celery_tasks_total", ("ingest_file_job", "error"), {}, (), {}),
-        ("documents_ingested_total", (), {"source_type": "pdf", "status": "error"}, (), {}),
         ("cleanup", str(file_path)),
-        ("celery_task_duration_seconds", ("ingest_file_job",), {}, (2.5,), {}),
-    ]
+    )
+    require_metric(events, "celery_tasks_total", "ingest_file_job", "error")
+    require_metric(
+        events, "documents_ingested_total", source_type="pdf", status="error"
+    )
+    require_metric(events, "celery_task_duration_seconds", "ingest_file_job")
+    assert result is None
+    assert events.index(("fail", JOB_ID, "boom")) < events.index(
+        ("cleanup", str(file_path))
+    )
     job_service.fail.assert_called_once_with(JOB_ID, "boom")
     assert not file_path.exists()

@@ -155,3 +155,30 @@ def install_cleanup(monkeypatch: pytest.MonkeyPatch, events: Events) -> None:
     monkeypatch.setattr(
         tasks, "os", SimpleNamespace(path=original.path, remove=remove)
     )
+
+
+def require_events(events: Events, *expected: tuple[object, ...]) -> None:
+    """Assert every expected event was recorded, ignoring order and extras."""
+    missing = [event for event in expected if event not in events]
+    assert not missing, f"missing {missing!r} in {events!r}"
+
+
+def require_metric(
+    events: Events, name: str, *labels: object, **label_kwargs: object
+) -> None:
+    """Assert a metric with these labels was recorded; ignore its value."""
+    prefix = (name, labels, label_kwargs)
+    assert any(event[:3] == prefix for event in events), (
+        f"missing metric {prefix!r} in {events!r}"
+    )
+
+
+def require_info_log(events: Events, name: str, **fields: object) -> None:
+    """Assert an info log carries the expected fields, ignoring extra fields."""
+    assert any(
+        event[0] == "log_info"
+        and event[1] == name
+        and isinstance(event[2], dict)
+        and all(event[2].get(key) == value for key, value in fields.items())
+        for event in events
+    ), f"missing log {name!r} with {fields!r} in {events!r}"

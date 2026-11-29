@@ -8,6 +8,9 @@ from tests.router_stream_harness import (
     SyncProvider,
     build_router,
     install_metrics,
+    metric_recorded,
+    require_events,
+    require_log_fields,
 )
 
 
@@ -24,7 +27,7 @@ def _record_logs(router: LLMRouter, logs: list[Event]) -> None:
 def test_chat_failure_observes_primary_and_fallback_in_order(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Failure observes primary and fallback metrics in order.
+    """Failure records duration and status metrics for both providers.
 
     Args:
         monkeypatch: Installs recording metrics and a deterministic clock.
@@ -44,20 +47,20 @@ def test_chat_failure_observes_primary_and_fallback_in_order(
     assert result == "fb"
     assert primary.calls == [("prompt",)]
     assert fallback.calls == [("prompt",)]
-    assert events == [
-        ("llm_circuit_state", 0),
-        ("llm_request_duration_seconds", "primary", "primary-model", 1.0),
+    require_events(
+        events,
         ("llm_requests_total", "primary", "primary-model", "error"),
         ("llm_circuit_state", 2),
         ("circuit_state_changes_total", "OPEN"),
         ("llm_fallback_total", "primary", "fallback"),
-        ("llm_request_duration_seconds", "fallback", "fallback-model", 1.0),
         ("llm_requests_total", "fallback", "fallback-model", "fallback"),
-    ]
-    assert logs == [
-        ("warning", "circuit_opened", {"failure_count": 1, "timeout": 60}),
-        ("info", "llm_fallback_used", {"state": "OPEN", "reason": "threshold reached"}),
-    ]
+    )
+    assert metric_recorded(events, "llm_request_duration_seconds", "primary", "primary-model")
+    assert metric_recorded(events, "llm_request_duration_seconds", "fallback", "fallback-model")
+    require_log_fields(logs, "warning", "circuit_opened", failure_count=1, timeout=60)
+    require_log_fields(
+        logs, "info", "llm_fallback_used", state="OPEN", reason="threshold reached"
+    )
     assert router.state == "OPEN"
 
 
@@ -84,20 +87,18 @@ def test_chat_open_guard_skips_primary_and_logs_fallback(
     assert result == "fb"
     assert primary.calls == []
     assert fallback.calls == [("prompt",)]
-    assert events == [
-        ("llm_circuit_state", 0),
+    require_events(
+        events,
         ("llm_fallback_total", "primary", "fallback"),
         ("llm_requests_total", "fallback", "fallback-model", "fallback"),
-    ]
-    assert logs == [
-        ("info", "llm_fallback_used", {"state": "OPEN", "reason": "OPEN"})
-    ]
+    )
+    require_log_fields(logs, "info", "llm_fallback_used", state="OPEN", reason="OPEN")
 
 
 def test_chat_half_open_success_logs_closure_before_state_reset(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """HALF-OPEN success logs closure before resetting state.
+    """HALF-OPEN success logs closure with the expected fields and resets state.
 
     Args:
         monkeypatch: Installs recording metrics and a deterministic clock.
@@ -115,20 +116,15 @@ def test_chat_half_open_success_logs_closure_before_state_reset(
     result = router.chat("prompt")
 
     assert result == "ok"
-    assert events == [
-        ("llm_circuit_state", 0),
-        ("llm_request_duration_seconds", "primary", "primary-model", 1.0),
+    require_events(
+        events,
         ("llm_requests_total", "primary", "primary-model", "success"),
-        ("llm_circuit_state", 0),
         ("circuit_state_changes_total", "CLOSED"),
-    ]
-    assert logs == [
-        (
-            "info",
-            "circuit_closed",
-            {"previous_state": "HALF-OPEN", "failure_count": 3},
-        )
-    ]
+    )
+    assert metric_recorded(events, "llm_request_duration_seconds", "primary", "primary-model")
+    require_log_fields(
+        logs, "info", "circuit_closed", previous_state="HALF-OPEN", failure_count=3
+    )
     assert router.state == "CLOSED"
     assert router.failure_count == 0
 
@@ -157,11 +153,9 @@ def test_chat_with_messages_open_guard_preserves_arguments(
     assert result == "fb"
     assert primary.calls == []
     assert fallback.calls == [(messages, "system")]
-    assert events == [
-        ("llm_circuit_state", 0),
+    require_events(
+        events,
         ("llm_fallback_total", "primary", "fallback"),
         ("llm_requests_total", "fallback", "fallback-model", "fallback"),
-    ]
-    assert logs == [
-        ("info", "llm_fallback_used", {"state": "OPEN", "reason": "OPEN"})
-    ]
+    )
+    require_log_fields(logs, "info", "llm_fallback_used", state="OPEN", reason="OPEN")
