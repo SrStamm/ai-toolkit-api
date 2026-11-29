@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { showToastError } from "@/components/toast";
 import { ingestFileJob, ingestURLJob } from "@/services/ragServices";
+import { createPdfIngestFormData } from "@/services/pdfIngestFormData";
 import { useJobContext } from "@/contexts/JobContext";
 import { createPendingJob } from "@/utils/pendingJob";
 import { Label } from "@/components/ui/label";
@@ -66,11 +67,11 @@ export function SourceTabs({
 
     setLoading(true);
 
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("replaces_source", file.name);
-    formData.append("domain", domain || "general");
-    formData.append("topic", topic || "pdf-upload");
+    const formData = createPdfIngestFormData(
+      file,
+      domain || "general",
+      topic || "pdf-upload",
+    );
 
     try {
       const response = await ingestFileJob(formData);

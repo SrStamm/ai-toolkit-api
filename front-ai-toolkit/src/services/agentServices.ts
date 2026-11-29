@@ -4,17 +4,14 @@ import {
   RAG_PATHS,
   type IngestJobStarted,
 } from "../adapters/rag-contracts";
+import { createPdfIngestFormData } from "./pdfIngestFormData";
 
 export const uploadAndIngestFile = async (
   file: File,
   domain: string,
   topic: string,
 ): Promise<IngestJobStarted> => {
-  const formData = new FormData();
-  formData.append("file", file);
-  formData.append("replaces_source", file.name);
-  formData.append("domain", domain);
-  formData.append("topic", topic);
+  const formData = createPdfIngestFormData(file, domain, topic);
 
   const response = await fetch(RAG_PATHS.ingestFileJob, {
     method: "POST",
