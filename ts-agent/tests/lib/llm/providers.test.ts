@@ -69,14 +69,33 @@ describe("llm providers", () => {
       expect(opts.headers["Content-Type"]).toBe("application/json");
     });
 
-    it("non-ok rejects with /LLM client failed: 500/", async () => {
+    it("non-ok rejects with /^LLM client failed: 500$/", async () => {
       const p = new MistralProvider("https://api.mistral.ai/v1", "k", "m", 0.1);
       fetchMock.mockResolvedValue({
         ok: false,
         status: 500,
         text: async () => "err",
       });
-      await expect(p.chat([], "sys")).rejects.toThrow(/LLM client failed: 500/);
+      await expect(p.chat([], "sys")).rejects.toThrow(
+        /^LLM client failed: 500$/,
+      );
+    });
+
+    it("omits response_format when baseUrl does not contain 'mistral'", async () => {
+      const p = new MistralProvider("https://api.example.com/v1", "k", "m", 0.1);
+      fetchMock.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          model: "m",
+          usage: { prompt_tokens: 0, total_tokens: 0, completion_tokens: 0 },
+          choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: "ok" } }],
+        }),
+      });
+      await p.chat([], "sys");
+      const opts = fetchMock.mock.calls[0][1] as { body: string };
+      const body = JSON.parse(opts.body) as Record<string, unknown>;
+      expect(body.response_format).toBeUndefined();
     });
 
     it("sends max_tokens from the model config", async () => {
@@ -138,14 +157,16 @@ describe("llm providers", () => {
       expect(body.temperature).toBe(0.2);
     });
 
-    it("non-ok rejects with /Groq API failed/ and includes body text", async () => {
+    it("non-ok rejects with /^Groq API failed: 500 — boom$/", async () => {
       const p = new GroqProvider("https://api.groq.com/openai/v1", "k", "llama", 0.2);
       fetchMock.mockResolvedValue({
         ok: false,
         status: 500,
         text: async () => "boom",
       });
-      await expect(p.chat([], "sys")).rejects.toThrow(/Groq API failed/);
+      await expect(p.chat([], "sys")).rejects.toThrow(
+        /^Groq API failed: 500 — boom$/,
+      );
     });
 
     it("sends max_tokens from the model config", async () => {
