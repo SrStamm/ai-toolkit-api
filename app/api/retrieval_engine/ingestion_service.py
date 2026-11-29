@@ -12,6 +12,7 @@ from uuid import uuid5, NAMESPACE_DNS
 from fastapi import UploadFile
 import structlog
 
+from app.api.extraction.interface import CleanerInterface
 from app.domain.source_identity import canonicalize_source_for_lookup
 
 from ...api.extraction.schema import ChunkWithMetadata
@@ -27,6 +28,32 @@ from ...infrastructure.metrics import (
 
 
 ProgressCallback = Callable[[int, str], None]
+
+
+def _clean_and_chunk(
+    raw_data: str,
+    cleaner: CleanerInterface,
+    source_label: str | None,
+) -> list[ChunkWithMetadata]:
+    """Clean extracted data and guard against empty content or chunks.
+
+    Args:
+        raw_data: Extracted text to clean.
+        cleaner: Cleaner used to normalize and split the text.
+        source_label: Label passed to the empty-content error.
+
+    Returns:
+        Chunks produced by the cleaner.
+    """
+    content = cleaner.clean(raw_data)
+    if not content.strip():
+        raise EmptySourceContentError(source_label)
+
+    chunks = cleaner.chunk(content)
+    if not chunks:
+        raise ChunkingError("No chunks generated")
+
+    return chunks
 
 
 class IngestionService:
@@ -200,13 +227,7 @@ class IngestionService:
 
         raw_data = await extractor.extract(file)
 
-        content = cleaner.clean(raw_data)
-        if not content.strip():
-            raise EmptySourceContentError(file.filename)
-
-        chunks = cleaner.chunk(content)
-        if not chunks:
-            raise ChunkingError("No chunks generated")
+        chunks = _clean_and_chunk(raw_data, cleaner, file.filename)
 
         result = await self._process_ingestion(
             chunks=chunks,
@@ -247,13 +268,7 @@ class IngestionService:
 
         yield {"progress": 30, "step": "Cleaning and processing PDF content"}
 
-        content = cleaner.clean(raw_data)
-        if not content.strip():
-            raise EmptySourceContentError(file.filename)
-
-        chunks = cleaner.chunk(content)
-        if not chunks:
-            raise ChunkingError("No chunks generated")
+        chunks = _clean_and_chunk(raw_data, cleaner, file.filename)
 
         yield {"progress": 50, "step": "Processing chunks..."}
 
@@ -299,13 +314,7 @@ class IngestionService:
             )
             raise
 
-        content = cleaner.clean(raw_data)
-        if not content.strip():
-            raise EmptySourceContentError(url)
-
-        chunks = cleaner.chunk(content)
-        if not chunks:
-            raise ChunkingError("No chunks generated")
+        chunks = _clean_and_chunk(raw_data, cleaner, url)
 
         result = await self._process_ingestion(
             chunks=chunks,
@@ -355,13 +364,7 @@ class IngestionService:
 
         yield {"progress": 30, "step": "Cleaning and processing content"}
 
-        content = cleaner.clean(raw_data)
-        if not content.strip():
-            raise EmptySourceContentError(url)
-
-        chunks = cleaner.chunk(content)
-        if not chunks:
-            raise ChunkingError("No chunks generated")
+        chunks = _clean_and_chunk(raw_data, cleaner, url)
 
         yield {"progress": 50, "step": "Analyzing chunks..."}
 
