@@ -3,17 +3,18 @@
 import asyncio
 import os
 import time
+from collections.abc import Awaitable, Callable
 
 from fastapi import UploadFile
 import structlog
 
 from app.domain.source_identity import canonicalize_source_for_lookup
 
-from .schemas import JobStatus
-from .job_service import JobService
-from ..service import RAGService, get_rag_service
-from ....core.celery_app import celery_app
-from ....infrastructure.metrics import (
+from app.api.retrieval_engine.jobs.job_lifecycle import JobMetrics, run_ingest_job
+from app.api.retrieval_engine.jobs.job_service import JobService
+from app.api.retrieval_engine.service import RAGService, get_rag_service
+from app.core.celery_app import celery_app
+from app.infrastructure.metrics import (
     celery_task_duration_seconds,
     celery_tasks_total,
     documents_ingested_total,
@@ -21,26 +22,25 @@ from ....infrastructure.metrics import (
 
 logger = structlog.get_logger()
 
+ProgressReporter = Callable[[int, str], Awaitable[None]]
+
 
 @celery_app.task(bind=True)
-def ingest_html_job(self, job_id: str, ingest_data: dict):
+def ingest_html_job(self, job_id: str, ingest_data: dict) -> None:
+    """Ingest a URL-backed document in a Celery job.
+
+    Args:
+        self: Bound Celery task instance.
+        job_id: Job identifier.
+        ingest_data: Serialized ingestion request.
+
+    Returns:
+        None.
+    """
     job_service = JobService()
     rag_service: RAGService = get_rag_service()
 
-    task_start = time.perf_counter()
-
-    logger.info("ingest_job_started", job_id=job_id, url=ingest_data.get("url"))
-
-    try:
-        job_service.update_status(job_id, JobStatus.running)
-        job_service.update_progress(job_id, 10, "Starting document ingesting")
-
-        async def tracker(percent, message):
-            logger.info(
-                "ingest_job_progress", job_id=job_id, progress=percent, step=message
-            )
-            job_service.update_progress(job_id, percent, message)
-
+    def run_ingest(tracker: ProgressReporter) -> None:
         source = canonicalize_source_for_lookup(ingest_data["url"])
         asyncio.run(
             rag_service.ingest_document(
@@ -53,24 +53,22 @@ def ingest_html_job(self, job_id: str, ingest_data: dict):
             )
         )
 
-        logger.info("ingest_job_success", job_id=job_id)
-
-        job_service.update_progress(job_id, 100, "completed")
-        job_service.update_status(job_id, JobStatus.completed)
-
-        celery_tasks_total.labels("ingest_html_job", "success").inc()
-
-    except Exception as e:
-        celery_tasks_total.labels("ingest_html_job", "error").inc()
-        documents_ingested_total.labels(source_type="url", status="error").inc()
-        import traceback
-        tb_str = "".join(traceback.format_exception(type(e), e, e.__traceback__))
-        logger.error("ingest_job_failed", job_id=job_id, error=str(e), traceback=tb_str)
-        job_service.fail(job_id, str(e))
-        raise
-    finally:
-        task_end = time.perf_counter() - task_start
-        celery_task_duration_seconds.labels("ingest_html_job").observe(task_end)
+    run_ingest_job(
+        job_id=job_id,
+        task_name="ingest_html_job",
+        source_type="url",
+        job_service=job_service,
+        run_ingest=run_ingest,
+        start_fields={"url": ingest_data.get("url")},
+        metrics=JobMetrics(
+            celery_tasks_total, documents_ingested_total, celery_task_duration_seconds
+        ),
+        logger=logger,
+        clock=time,
+        success_metric_before_status=False,
+        failure_metric_before_log=True,
+        reraise=True,
+    )
 
 
 @celery_app.task(bind=True)
@@ -83,23 +81,30 @@ def ingest_file_job(
     topic: str,
     display_name: str | None = None,
     replaces_source: str | None = None,
-):
+) -> None:
+    """Ingest an uploaded PDF in a Celery job.
+
+    Args:
+        self: Bound Celery task instance.
+        job_id: Job identifier.
+        file_path: Path of the uploaded file to ingest.
+        source: Canonical source key of the PDF.
+        domain: Target domain.
+        topic: Target topic.
+        display_name: Optional human-readable file name.
+        replaces_source: Optional source key replaced by the ingestion.
+
+    Returns:
+        None.
+    """
     job_service = JobService()
     rag_service: RAGService = get_rag_service()
 
-    task_start = time.perf_counter()
-    logger.info("ingest_job_started", job_id=job_id, file_path=file_path)
+    def cleanup() -> None:
+        if os.path.exists(file_path):
+            os.remove(file_path)
 
-    try:
-        job_service.update_status(job_id, JobStatus.running)
-        job_service.update_progress(job_id, 10, "Starting document ingesting")
-
-        async def tracker(percent, message):
-            logger.info(
-                "ingest_job_progress", job_id=job_id, progress=percent, step=message
-            )
-            job_service.update_progress(job_id, percent, message)
-
+    def run_ingest(tracker: ProgressReporter) -> None:
         with open(file_path, "rb") as f:
             fake_upload_file = UploadFile(file=f, filename=os.path.basename(file_path))
 
@@ -115,23 +120,20 @@ def ingest_file_job(
                 )
             )
 
-        logger.info("ingest_job_success", job_id=job_id)
-
-        celery_tasks_total.labels("ingest_file_job", "success").inc()
-
-        job_service.update_progress(job_id, 100, "completed")
-        job_service.update_status(job_id, JobStatus.completed)
-
-    except Exception as e:
-        import traceback
-        tb_str = "".join(traceback.format_exception(type(e), e, e.__traceback__))
-        logger.error("ingest_job_failed", job_id=job_id, error=str(e), traceback=tb_str)
-        job_service.fail(job_id, str(e))
-        celery_tasks_total.labels("ingest_file_job", "error").inc()
-        documents_ingested_total.labels(source_type="pdf", status="error").inc()
-    finally:
-        if os.path.exists(file_path):
-            os.remove(file_path)
-
-        task_end = time.perf_counter() - task_start
-        celery_task_duration_seconds.labels("ingest_file_job").observe(task_end)
+    run_ingest_job(
+        job_id=job_id,
+        task_name="ingest_file_job",
+        source_type="pdf",
+        job_service=job_service,
+        run_ingest=run_ingest,
+        start_fields={"file_path": file_path},
+        cleanup=cleanup,
+        metrics=JobMetrics(
+            celery_tasks_total, documents_ingested_total, celery_task_duration_seconds
+        ),
+        logger=logger,
+        clock=time,
+        success_metric_before_status=True,
+        failure_metric_before_log=False,
+        reraise=False,
+    )
